@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src blob:">
+<title>Öjnablick</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<!-- Visible texts carry data-i18n keys and are filled in from i18n.js; the English here is the fallback. -->
+<body data-mode="capture">
+<div id="backdrop"></div>
+
+<nav id="corner">
+  <button id="btn-mode" data-i18n-title="nav.mode" title="Switch between new task and task list (Ctrl+Tab)">
+    <svg class="i-board" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    <svg class="i-capture" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button id="btn-history" data-i18n-title="nav.history" title="History of completed tasks (Ctrl+H)">
+    <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V8.5H8"/><path d="M12 8v4.3l2.8 1.7"/></svg>
+    <span id="history-count"></span>
+  </button>
+  <button id="btn-settings" data-i18n-title="nav.settings" title="Settings (Ctrl+,)">
+    <svg viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="17" cy="18" r="2.4"/></svg>
+  </button>
+</nav>
+
+<main id="capture">
+  <div id="rec">
+    <div id="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <span data-i18n="rec.label">Recording — release to finish</span>
+  </div>
+  <form id="capture-form">
+    <textarea id="task-input" rows="1" data-i18n-placeholder="input.placeholder" placeholder="What needs doing?" autocomplete="off" spellcheck="false"></textarea>
+    <div id="due-row">
+      <label for="due-date" data-i18n="due.label">Deadline (optional)</label>
+      <input id="due-date" type="date" data-i18n-title="due.date" title="Deadline date">
+      <input id="due-time" type="time" data-i18n-title="due.time" title="Deadline time (optional)">
+      <span class="gap"></span>
+      <span id="prio-label" data-i18n="prio.label">Priority</span>
+      <div id="prio-pick" role="radiogroup" aria-labelledby="prio-label">
+        <button type="button" role="radio" data-p="0" aria-checked="true" data-i18n="prio.auto" data-i18n-title="prio.autoTitle" title="Let Öjnablick decide from the text">Auto</button>
+        <button type="button" role="radio" data-p="1" aria-checked="false" data-i18n-title="prio.1" title="Urgent">P1</button>
+        <button type="button" role="radio" data-p="2" aria-checked="false" data-i18n-title="prio.2" title="High">P2</button>
+        <button type="button" role="radio" data-p="3" aria-checked="false" data-i18n-title="prio.3" title="Normal">P3</button>
+        <button type="button" role="radio" data-p="4" aria-checked="false" data-i18n-title="prio.4" title="Low">P4</button>
+      </div>
+    </div>
+  </form>
+  <p id="status"></p>
+  <p id="hint"></p>
+</main>
+
+<main id="board">
+  <header>
+    <h1><span id="board-title">Tasks</span> <small id="count"></small></h1>
+    <input id="search" type="search" data-i18n-placeholder="board.search" placeholder="Filter…  ( / )" autocomplete="off">
+    <select id="export" data-i18n-title="export.title" title="Export tasks">
+      <option value="" data-i18n="export.choose">Export…</option>
+      <option value="clipboard" data-i18n="export.clipboard">Copy as Markdown checklist</option>
+      <option value="md" data-i18n="export.md">Save Markdown file</option>
+      <option value="csv" data-i18n="export.csv">Save CSV file</option>
+      <option value="json" data-i18n="export.json">Save JSON file</option>
+    </select>
+  </header>
+  <div id="groups"></div>
+</main>
+
+<aside id="settings" hidden>
+  <form id="settings-form">
+    <h2 data-i18n="set.heading">Settings</h2>
+    <div id="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="general" data-i18n="tab.general">General</button>
+      <button type="button" role="tab" data-tab="look" data-i18n="tab.look">Appearance</button>
+      <button type="button" role="tab" data-tab="voice" data-i18n="tab.voice">Voice</button>
+      <button type="button" role="tab" data-tab="ai" data-i18n="tab.ai">AI</button>
+    </div>
+
+    <section data-tab="general" role="tabpanel">
+    <label><span data-i18n="set.language">Language</span>
+      <select name="language">
+        <option value="en">English</option>
+        <option value="it">Italiano</option>
+      </select>
+    </label>
+    <label><span data-i18n="set.hotkey">Hold-to-talk shortcut</span> <input name="hotkey" placeholder="Ctrl+Shift+Space"></label>
+    <label class="check"><input name="autoStart" type="checkbox"> <span data-i18n="set.autostart">Start Öjnablick when I log in</span></label>
+    <label><span data-i18n="set.history">Move done tasks to History</span>
+      <select name="historyAfter">
+        <option value="midnight" data-i18n="hist.midnight">At midnight the same day</option>
+        <option value="0" data-i18n="hist.0">Immediately</option>
+        <option value="1" data-i18n="hist.1">After 1 hour</option>
+        <option value="24" data-i18n="hist.24">After 24 hours</option>
+        <option value="72" data-i18n="hist.72">After 3 days</option>
+        <option value="168" data-i18n="hist.168">After 7 days</option>
+        <option value="never" data-i18n="hist.never">Never</option>
+      </select>
+    </label>
+    <label><span data-i18n="set.db">Database folder</span>
+      <span class="pick">
+        <input name="dbDir" readonly data-i18n-placeholder="set.dbPlaceholder" data-i18n-title="set.dbTitle" placeholder="Default (app data folder) — click to choose" title="Click to choose a folder">
+        <button type="button" id="db-default" data-i18n="set.dbDefault" data-i18n-title="set.dbDefaultTitle" title="Go back to the default folder">Default</button>
+      </span>
+    </label>
+    <p class="muted" id="db-path"></p>
+    </section>
+
+    <section data-tab="look" role="tabpanel">
+    <div class="field"><span data-i18n="set.accent">Primary colour</span> <div id="accents" role="radiogroup"><input id="accent-custom" type="color" data-i18n-title="set.accentCustom" title="Any other colour"></div></div>
+    <div class="overlay-look">
+      <label><span data-i18n="set.overlayColor">Overlay colour</span> <input name="overlayColor" type="color"></label>
+      <label><span data-i18n="set.overlayOpacity">Overlay opacity</span> <span class="slider"><input name="overlayOpacity" type="range" min="0" max="100" step="1"><output id="opacity-out"></output></span></label>
+    </div>
+    </section>
+
+    <section data-tab="voice" role="tabpanel">
+    <div class="field"><span data-i18n="set.mic">Microphone sensitivity</span>
+      <span class="mic">
+        <input name="micSensitivity" type="range" min="1" max="100" step="1">
+        <button type="button" id="mic-calibrate" data-i18n="set.micCalibrate">Calibrate</button>
+        <button type="button" id="mic-auto" data-i18n="set.micAuto">Automatic</button>
+      </span>
+      <span class="muted" id="mic-msg"></span>
+    </div>
+    <label><span data-i18n="set.holdMs">Hold time before recording starts (milliseconds)</span>
+      <input name="holdMs" type="number" min="0" max="3000" step="50" required>
+      <span class="muted" data-i18n="set.holdMsHelp">A shorter press of the shortcut only opens Öjnablick for typing.</span>
+    </label>
+    <label><span data-i18n="set.provider">Provider</span>
+      <select name="preset">
+        <option value="local" data-i18n="stt.local">Local Whisper (on this computer)</option>
+        <option value="groq">Groq</option>
+        <option value="openai">OpenAI</option>
+        <option value="custom" data-i18n="stt.custom">Custom (OpenAI-compatible)</option>
+      </select>
+    </label>
+    <label id="local-model-row"><span data-i18n="set.localModel">Model</span>
+      <select name="localModel">
+        <option value="fast" data-i18n="stt.fast">Fast — on the processor (80 MB)</option>
+        <option value="accurate" data-i18n="stt.accurate">Accurate — on the graphics card (800 MB)</option>
+      </select>
+      <span class="muted" data-i18n="stt.localHelp">Fast is a small model that works on any PC. Accurate is a large model that needs a dedicated graphics card; without one Öjnablick falls back to Fast. The size is a one-time download.</span>
+    </label>
+    <label><span data-i18n="set.baseUrl">Base URL</span> <input name="baseUrl"></label>
+    <label><span data-i18n="set.sttModel">Model</span> <input name="model"></label>
+    <label><span data-i18n="set.apiKey">API key</span> <input name="apiKey" type="password" autocomplete="off"></label>
+    </section>
+
+    <section data-tab="ai" role="tabpanel">
+    <label><span data-i18n="set.model">Claude model for refining</span> <input name="claudeModel" placeholder="haiku"></label>
+    <p class="muted" data-i18n="set.modelHelp">Öjnablick uses the Claude Code CLI installed on this computer to condense what you say into a task, set its priority and find the deadline.</p>
+    </section>
+
+    <p id="settings-msg"></p>
+    <div class="row"><button type="button" id="settings-cancel" data-i18n="set.cancel">Cancel</button><button type="submit" data-i18n="set.save">Save</button></div>
+  </form>
+</aside>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

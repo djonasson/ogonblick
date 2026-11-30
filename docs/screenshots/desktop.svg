@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <!-- Drawn stand-in for a desktop, used behind the README screenshots. Original artwork, no photo. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27356b"/>
+      <stop offset=".45" stop-color="#7a6aa8"/>
+      <stop offset=".72" stop-color="#f0a67c"/>
+      <stop offset="1" stop-color="#ffd9a0"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff6d8"/>
+      <stop offset=".35" stop-color="#ffe2a6" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#ffd08a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f86b8"/><stop offset="1" stop-color="#b79bb4"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5f95"/><stop offset="1" stop-color="#7d6f9c"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f3a66"/><stop offset="1" stop-color="#3c456f"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2440"/><stop offset="1" stop-color="#121a30"/></linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b58c"/><stop offset="1" stop-color="#4a4f86"/></linearGradient>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1090" cy="470" r="260" fill="url(#sun)"/>
+  <circle cx="1090" cy="470" r="46" fill="#fff8e4"/>
+  <g fill="#fff" opacity=".7">
+    <circle cx="210" cy="90" r="1.6"/><circle cx="420" cy="150" r="1.2"/><circle cx="640" cy="70" r="1.5"/>
+    <circle cx="880" cy="120" r="1.1"/><circle cx="1280" cy="80" r="1.4"/><circle cx="1470" cy="170" r="1.2"/><circle cx="90" cy="230" r="1.1"/>
+  </g>
+  <g fill="#fff" opacity=".28">
+    <ellipse cx="380" cy="300" rx="190" ry="16"/><ellipse cx="520" cy="322" rx="120" ry="11"/>
+    <ellipse cx="1330" cy="250" rx="160" ry="13"/>
+  </g>
+
+  <!-- ridges, far to near -->
+  <path fill="url(#far)" d="M0 560 L140 470 L260 520 L420 400 L560 500 L700 430 L860 520 L1010 440 L1180 530 L1330 450 L1480 520 L1600 480 V900 H0Z"/>
+  <path fill="url(#mid)" d="M0 640 L120 560 L250 610 L400 470 L520 560 L640 500 L800 620 L960 520 L1100 600 L1260 500 L1420 610 L1600 540 V900 H0Z"/>
+  <path fill="#f4f1fb" opacity=".85" d="M400 470 L436 512 L420 506 L404 524 L388 504 L370 512Z M1260 500 L1294 540 L1276 534 L1262 552 L1246 532 L1230 540Z M960 520 L986 552 L972 548 L960 562 L948 546 L936 552Z"/>
+  <path fill="url(#near)" d="M0 720 L160 620 L300 690 L470 590 L610 700 L760 640 L900 720 L1080 630 L1240 710 L1400 650 L1600 720 V900 H0Z"/>
+  <rect y="742" width="1600" height="110" fill="url(#lake)" opacity=".75"/>
+  <path fill="url(#front)" d="M0 800 L90 770 L200 792 L330 756 L470 800 L620 772 L780 806 L940 776 L1100 804 L1270 770 L1430 800 L1600 778 V900 H0Z"/>
+  <!-- pines -->
+  <g fill="#0f1729">
+    <path d="M150 792 l16 -44 l16 44z M190 800 l12 -34 l12 34z M1340 792 l18 -50 l18 50z M1392 798 l13 -36 l13 36z M1440 802 l10 -28 l10 28z"/>
+  </g>
+
+  <!-- taskbar -->
+  <rect y="852" width="1600" height="48" fill="#0e1322" opacity=".86"/>
+  <g>
+    <rect x="708" y="863" width="26" height="26" rx="6" fill="#4fa3ff"/>
+    <rect x="746" y="863" width="26" height="26" rx="6" fill="#f2b84b"/>
+    <rect x="784" y="863" width="26" height="26" rx="6" fill="#58c98b"/>
+    <rect x="822" y="863" width="26" height="26" rx="6" fill="#e9728a"/>
+    <rect x="860" y="863" width="26" height="26" rx="6" fill="#9d8cf5"/>
+    <rect x="790" y="893" width="14" height="3" rx="1.5" fill="#cfd6e4"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#e6e9f2" text-anchor="end">
+    <text x="1580" y="872">10:24</text>
+    <text x="1580" y="888">Monday</text>
+  </g>
+  <g fill="none" stroke="#e6e9f2" stroke-width="1.6" stroke-linecap="round">
+    <path d="M1486 882 a9 9 0 0 1 16 0 M1489.5 884.5 a5 5 0 0 1 9 0"/>
+    <circle cx="1494" cy="887.5" r=".9" fill="#e6e9f2"/>
+    <rect x="1454" y="870" width="20" height="12" rx="2.5"/>
+    <path d="M1476 874 v4"/>
+  </g>
+  <!-- the tray icon -->
+  <g transform="translate(1410 866) scale(.104)">
+    <rect width="192" height="192" rx="44" fill="#151925"/>
+    <path d="M 114.5 45.3 A 54 54 0 1 0 149.2 105.4" fill="none" stroke="#ff7d6e" stroke-width="15" stroke-linecap="round"/>
+    <path d="M 76 97 L 92 113 L 150 55" fill="none" stroke="#ff7d6e" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

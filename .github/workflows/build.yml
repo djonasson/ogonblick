@@ -1,0 +1,53 @@
+# Builds the installers on every commit to main, on every tag, and on demand for other branches.
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows installer (NSIS).
+          - name: windows-installer
+            os: windows-latest
+            script: dist:win
+            artifact: Ojnablick-windows
+            file: dist/Ojnablick-Setup.exe
+          # Linux AppImage.
+          - name: linux-installer
+            os: ubuntu-latest
+            script: dist:linux
+            artifact: Ojnablick-linux
+            file: dist/Ojnablick.AppImage
+    env:
+      # electron-builder downloads the Electron build for the target platform itself.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm   # only npm's download cache
+      - run: npm ci
+      - run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.artifact }}-${{ github.sha }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,41 @@
+// Detects when the keys of the global shortcut are released.
+// Electron only reports the key press, so on Windows the physical key state is
+// polled through user32 while the shortcut is held. On other platforms this
+// returns null and the overlay falls back to keyup events in the focused window.
+const VK = { CTRL: 0x11, CONTROL: 0x11, COMMANDORCONTROL: 0x11, CMDORCTRL: 0x11, ALT: 0x12, OPTION: 0x12,
+  SHIFT: 0x10, SUPER: 0x5b, META: 0x5b, SPACE: 0x20, TAB: 0x09, ENTER: 0x0d, RETURN: 0x0d, ESCAPE: 0x1b };
+
+function toVks(accelerator) {
+  return accelerator.split('+').map((part) => {
+    const k = part.trim().toUpperCase();
+    if (VK[k]) return VK[k];
+    if (/^[A-Z0-9]$/.test(k)) return k.charCodeAt(0);
+    const f = /^F(\d{1,2})$/.exec(k);
+    if (f) return 0x6f + Number(f[1]);
+    return null;
+  }).filter(Boolean);
+}
+
+let getAsyncKeyState = null;
+if (process.platform === 'win32') {
+  try {
+    const koffi = require('koffi');
+    getAsyncKeyState = koffi.load('user32.dll').func('short __stdcall GetAsyncKeyState(int vKey)');
+  } catch (e) { console.warn('Native key polling unavailable:', e.message); }
+}
+
+// Calls onRelease() once any key of the accelerator goes up. Returns a cancel
+// function, or null when native detection is not available on this platform.
+function watchRelease(accelerator, onRelease) {
+  if (!getAsyncKeyState) return null;
+  const vks = toVks(accelerator);
+  if (!vks.length) return null;
+  const timer = setInterval(() => {
+    if (vks.every((vk) => getAsyncKeyState(vk) & 0x8000)) return;
+    clearInterval(timer);
+    onRelease();
+  }, 15);
+  return () => clearInterval(timer);
+}
+
+module.exports = { watchRelease };

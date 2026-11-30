@@ -1,0 +1,57 @@
+// Runs in an Electron utility process: loads a Whisper model with transformers.js (onnxruntime)
+// and transcribes 16 kHz mono PCM. Living in its own process keeps the UI responsive and lets the
+// app free the model's memory (and video memory) simply by ending the process.
+const port = process.parentPort;
+let asr = null, loadedKey = null, loading = null;
+
+async function load(spec, fallback, cacheDir) {
+  const key = JSON.stringify(spec);
+  if (asr && loadedKey === key) return;
+  if (loading) await loading.catch(() => {});
+  if (asr && loadedKey === key) return;
+  loading = (async () => {
+    const { pipeline, env } = await import('@huggingface/transformers');
+    env.cacheDir = cacheDir;
+    const files = new Map(); // file -> [loaded, total]
+    let lastPct = 0;
+    const open = (s) => pipeline('automatic-speech-recognition', s.model, {
+      device: s.device, dtype: s.dtype,
+      progress_callback: (p) => {
+        if (p.status !== 'progress' || !p.total) return;
+        files.set(p.file, [p.loaded, p.total]);
+        let loaded = 0, total = 0;
+        for (const [l, t] of files.values()) { loaded += l; total += t; }
+        const pct = Math.floor((loaded / total) * 100);
+        if (pct > lastPct) { lastPct = pct; port.postMessage({ type: 'progress', pct }); }
+      },
+    });
+    if (asr) { await asr.dispose?.(); asr = null; }
+    try {
+      asr = await open(spec);
+    } catch (e) {
+      // No usable graphics card, driver trouble, not enough video memory: use the CPU model instead.
+      if (!fallback) throw e;
+      port.postMessage({ type: 'fallback', message: String(e.message).split('\n')[0] });
+      files.clear(); lastPct = 0;
+      asr = await open(fallback);
+    }
+    // One silent second through the model: on the GPU the first run compiles shaders, and that
+    // wait belongs here (while the overlay opens) rather than in the first dictation.
+    await asr(new Float32Array(16000), { task: 'transcribe', language: 'en' }).catch(() => {});
+    loadedKey = key;
+  })();
+  try { await loading; } finally { loading = null; }
+}
+
+port.on('message', async ({ data: msg }) => {
+  try {
+    await load(msg.spec, msg.fallback, msg.cacheDir);
+    if (msg.type === 'warm') return port.postMessage({ type: 'ready', id: msg.id });
+    const options = { task: 'transcribe', chunk_length_s: 30 };
+    if (msg.language) options.language = msg.language;
+    const out = await asr(msg.pcm, options);
+    port.postMessage({ type: 'result', id: msg.id, text: String(out.text || '').trim() });
+  } catch (e) {
+    port.postMessage({ type: 'error', id: msg.id, message: e.message });
+  }
+});

@@ -1,0 +1,74 @@
+{
+  "name": "ojnablick",
+  "version": "0.1.0",
+  "description": "Hold a hotkey, say it, it is a task.",
+  "author": "Daniel Jonasson",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron scripts/smoke.js",
+    "screenshots": "electron scripts/screenshots.js",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.0"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "koffi": "^3.3.8"
+  },
+  "build": {
+    "appId": "io.github.djonasson.ojnablick",
+    "productName": "Öjnablick",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "files": [
+        "src/**",
+        "ui/**",
+        "assets/**",
+        "package.json",
+        "!**/*.map",
+        "!node_modules/onnxruntime-node/bin/**/darwin/**",
+        "!node_modules/onnxruntime-web/**",
+        "!node_modules/@img/sharp-wasm32/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/**",
+        "!node_modules/onnxruntime-node/bin/**/win32/arm64/**"
+      ]
+    },
+    "nsis": {
+      "artifactName": "Ojnablick-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "files": [
+        "src/**",
+        "ui/**",
+        "assets/**",
+        "package.json",
+        "!**/*.map",
+        "!node_modules/onnxruntime-node/bin/**/darwin/**",
+        "!node_modules/onnxruntime-web/**",
+        "!node_modules/@img/sharp-wasm32/**",
+        "!node_modules/onnxruntime-node/bin/**/win32/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/arm64/**"
+      ]
+    },
+    "appImage": {
+      "artifactName": "Ojnablick.AppImage"
+    }
+  }
+}
