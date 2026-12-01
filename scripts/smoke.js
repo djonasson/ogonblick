@@ -194,6 +194,7 @@ app.whenReady().then(async () => {
     await js(`settings.historyAfter = 'never'; boardView = 'active'; 0`);
     const never = await view();
     out.history = { today, nextDay, historyPage, never };
+    out.overlaySize = { window: win.getBounds(), page: await js('[innerWidth, innerHeight, devicePixelRatio]'), screen: require('electron').screen.getPrimaryDisplay().bounds };
 
     // Linux: a shortcut bound in the desktop settings arrives through the pipe and repeats while held.
     if (process.platform === 'linux') {

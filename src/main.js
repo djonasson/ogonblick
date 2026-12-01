@@ -127,8 +127,7 @@ function openDatabase(previousFile = defaultDbFile()) {
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
-    // Linux: the window is made full screen (see showOverlay), which only a resizable window can be.
-    show: false, frame: false, transparent: true, resizable: process.platform === 'linux', movable: false, skipTaskbar: true,
+    show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -138,17 +137,36 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+  win.webContents.on('did-finish-load', measureOverlayScale);
   win.on('close', (e) => { if (!app.isQuitting) { e.preventDefault(); hideOverlay(); } });
 }
 
+// Under Wayland with display scaling, the screen size Electron reports can be in other units than
+// the ones the window is measured in: the overlay then ends up larger than the screen, with its
+// corner buttons off the edge. The page knows the scale the window is really drawn at, so the
+// overlay is sized by the ratio between the two (1 everywhere else). The window is not made full
+// screen or maximised instead, because it stops being transparent then.
+let overlayScale = 1, overlayDisplay = null;
+function fitOverlay() {
+  const { x, y, width, height } = overlayDisplay.bounds;
+  win.setBounds({ x, y, width: Math.round(width * overlayScale), height: Math.round(height * overlayScale) });
+}
+async function measureOverlayScale() {
+  try {
+    const drawn = await win.webContents.executeJavaScript('devicePixelRatio');
+    const display = overlayDisplay || screen.getPrimaryDisplay();
+    const scale = display.scaleFactor / (drawn / win.webContents.getZoomFactor());
+    if (!(scale > 0) || Math.abs(scale - overlayScale) < 0.01) return;
+    overlayScale = scale;
+    if (overlayDisplay && win.isVisible()) fitOverlay();
+  } catch {}
+}
+
 function showOverlay(mode, held) {
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  // Linux: the desktop places and sizes the window. Under Wayland an app cannot position itself, and
-  // with display scaling the screen size Electron reports is not the size the window is measured in,
-  // so the overlay would end up larger than the screen with its corner buttons off the edge.
-  if (process.platform !== 'linux') win.setBounds(display.bounds);
+  overlayDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  fitOverlay();
   win.show();
-  if (process.platform === 'linux') win.setFullScreen(true);
+  measureOverlayScale();   // the scale can differ between screens
   win.focus();
   leaveDbFallback();
   if (mode === 'capture') {   // opening the task list needs neither Claude nor the speech model
