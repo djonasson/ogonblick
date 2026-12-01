@@ -9,28 +9,41 @@ const os = require('os');
 const path = require('path');
 const electron = require('electron');   // from Node this is the path of the Electron binary
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-e2e-'));
-const env = {
-  ...process.env,
-  E2E_PROFILE: profile,
-  // Linux: the Electron binary in node_modules has no sandbox helper set up and, on Ubuntu, no
-  // permission to do without one. The tests only load the app's own pages.
-  ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
-};
-
 // Linux: no window is put on screen, so the test neither gets in the way nor picks up what the
 // person at the keyboard is typing (their key presses would end a simulated hold of the shortcut).
-// E2E_SHOW=1 shows the overlay while it is tested.
-const hidden = process.platform === 'linux' && !process.env.E2E_SHOW ? ['--ozone-platform=headless'] : [];
+// Electron cannot always start that way (not while the screen is locked, for one): if it crashes,
+// the test runs again with the overlay shown. E2E_SHOW=1 shows it from the start.
+const windowless = process.platform === 'linux' && !process.env.E2E_SHOW;
+let profile;
 
-let failed = false;
-for (const phase of ['1', '2']) {
-  if (phase === '2') prepareRestart();
-  const r = spawnSync(electron, [...hidden, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: phase }, stdio: 'inherit', timeout: 240000 });
-  if (r.status !== 0) { failed = true; console.log(`end-to-end phase ${phase}: ${r.error ? r.error.message : 'exit code ' + r.status}`); break; }
+// Runs both starts of the app. Returns 'passed', 'failed', or 'crashed' when Electron itself died.
+function run(flags) {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-e2e-'));
+  const env = {
+    ...process.env,
+    E2E_PROFILE: profile,
+    // Linux: the Electron binary in node_modules has no sandbox helper set up and, on Ubuntu, no
+    // permission to do without one. The tests only load the app's own pages.
+    ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
+  };
+  try {
+    for (const phase of ['1', '2']) {
+      if (phase === '2') prepareRestart();
+      const r = spawnSync(electron, [...flags, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: phase }, stdio: 'inherit', timeout: 240000 });
+      if (r.status === 0) continue;
+      console.log(`end-to-end phase ${phase}: ${r.error ? r.error.message : r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status}`);
+      return r.signal && !r.error ? 'crashed' : 'failed';
+    }
+    return 'passed';
+  } finally { fs.rmSync(profile, { recursive: true, force: true }); }
 }
-fs.rmSync(profile, { recursive: true, force: true });
-process.exit(failed ? 1 : 0);
+
+let result = run(windowless ? ['--ozone-platform=headless'] : []);
+if (result === 'crashed' && windowless) {
+  console.log('end-to-end: Electron could not run without a window here; running again on screen');
+  result = run([]);
+}
+process.exit(result === 'passed' ? 0 : 1);
 
 // Between the two starts: what an older version or an absent synced folder would leave behind.
 function prepareRestart() {

@@ -61,7 +61,7 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
 
 `npm test` needs no Claude account, network or microphone: the end-to-end part (`test/e2e/`) drives
 the real app with stand-ins for the Claude CLI, the speech service and the microphone, in a
-throwaway profile. On Linux it runs without a window (`E2E_SHOW=1` shows it). `npm install` sets up the Git hook
+throwaway profile. On Linux it runs without a window where it can (`E2E_SHOW=1` shows it). `npm install` sets up the Git hook
 that runs it before each push.
 
 ## Use
