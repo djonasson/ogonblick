@@ -11,21 +11,25 @@ const launchArgs = () => (app.isPackaged ? [] : [app.getAppPath()]);
 // Desktop Entry quoting: wrap in double quotes and escape the characters that are special inside them.
 const quote = (s) => '"' + s.replace(/(["`$\\])/g, '\\$1') + '"';
 
-// Whether another local user could put something else at `file` before the next login: it lies in
-// a shared temporary folder, or the file or one of its parent folders is writable by everyone.
-// Symbolic links are resolved first, so the check is made on what would really run.
-function replaceable(file) {
+// The real path of `file` (symbolic links resolved) when no other local user could put something
+// else there before the next login, otherwise null. Not trusted: a shared temporary folder, or the
+// file or one of its parent folders belonging to someone other than this user or root, writable by
+// everyone, or writable by a group other than this user's own (root's choice of group is accepted).
+// The entry names the resolved path, so what was checked is what runs.
+function trustedPath(file) {
   try {
-    let p = fs.realpathSync(file);
+    const real = fs.realpathSync(file);
     const shared = [os.tmpdir(), '/tmp', '/var/tmp', '/dev/shm'].map((d) => { try { return fs.realpathSync(d); } catch { return d; } });
-    if (shared.some((d) => p === d || p.startsWith(d + path.sep))) return true;
-    for (;;) {
-      if (fs.statSync(p).mode & 0o002) return true;
-      const parent = path.dirname(p);
-      if (parent === p) return false;
-      p = parent;
+    if (shared.some((d) => real === d || real.startsWith(d + path.sep))) return null;
+    const me = process.getuid(), myGroup = process.getgid();
+    for (let p = real; ; p = path.dirname(p)) {
+      const st = fs.statSync(p);
+      if (st.uid !== 0 && st.uid !== me) return null;
+      if (st.mode & 0o002) return null;
+      if ((st.mode & 0o020) && st.uid !== 0 && st.gid !== myGroup) return null;
+      if (path.dirname(p) === p) return real;
     }
-  } catch { return true; }   // cannot be checked: do not trust it
+  } catch { return null; }   // cannot be checked: do not trust it
 }
 
 function set(enabled) {
@@ -36,8 +40,8 @@ function set(enabled) {
     // after exit, and another local user could recreate it, so the entry must name the AppImage
     // file itself; a path another user could replace is never written.
     const exe = process.env.APPIMAGE || process.execPath;
-    const command = [exe, ...launchArgs()];
-    if (!enabled || command.some(replaceable)) return fs.rmSync(file, { force: true });
+    const command = enabled ? [exe, ...launchArgs()].map(trustedPath) : [];
+    if (!enabled || command.includes(null)) return fs.rmSync(file, { force: true });
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, [
       '[Desktop Entry]', 'Type=Application', 'Name=Öjnablick',
