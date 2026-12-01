@@ -1,4 +1,5 @@
 # Builds the installers on every commit to main, on every tag, and on demand for other branches.
+# A tag also publishes them as a release: the README download links point at the latest one.
 name: Build installers
 
 on:
@@ -38,16 +39,32 @@ jobs:
       # electron-builder downloads the Electron build for the target platform itself.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm   # only npm's download cache
       - run: npm ci
       - run: npm run ${{ matrix.script }}
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}-${{ github.sha }}
           path: ${{ matrix.file }}
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/Ojnablick-Setup.exe dist/Ojnablick.AppImage --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
