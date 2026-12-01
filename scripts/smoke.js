@@ -108,8 +108,14 @@ app.whenReady().then(async () => {
     await js(`window.ojnablick.listTasks().then((l) => window.ojnablick.deleteTask(l[1].id)).then(() => 0)`);
     const moved = path.join(profile, 'moved-db');
     const base = await js('window.ojnablick.getSettings()');
-    const saved = await js(`window.ojnablick.saveSettings({ ...${JSON.stringify({ hotkey: base.hotkey, claudeModel: base.claudeModel, autoStart: false, stt: base.stt })}, dbDir: ${JSON.stringify(moved)} })`);
-    out.dbMove = { dbPath: saved.dbPath, error: saved.dbError, fileExists: fs.existsSync(path.join(moved, 'tasks.db')), journal: fs.existsSync(path.join(moved, 'tasks.db-wal')) ? 'wal' : 'single file' };
+    // the folder only changes through the picker: one sent with the other settings is ignored
+    const ignored = await js(`window.ojnablick.saveSettings({ ...${JSON.stringify({ hotkey: base.hotkey, claudeModel: base.claudeModel, autoStart: false, stt: base.stt })}, dbDir: ${JSON.stringify(moved)} })`);
+    fs.mkdirSync(moved);
+    const electron = require('electron');
+    electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [moved] });
+    electron.dialog.showMessageBox = async () => ({ response: 0 });
+    const saved = await js('window.ojnablick.chooseDbDir({})');
+    out.dbMove = { ignoredFromPage: ignored.dbDir === base.dbDir, dbPath: saved.dbPath, error: saved.dbError, fileExists: fs.existsSync(path.join(moved, 'tasks.db')), journal: fs.existsSync(path.join(moved, 'tasks.db-wal')) ? 'wal' : 'single file' };
     // priority chosen in the form is stored as manual and never re-classified
     await js(`setMode('capture'); document.getElementById('task-input').value = 'Water the office plants, it is super urgent and blocks everyone'; document.querySelector('#prio-pick [data-p="4"]').click(); document.getElementById('capture-form').requestSubmit(); 0`);
     await sleep(6000);
@@ -147,7 +153,7 @@ app.whenReady().then(async () => {
     out.english = await texts();
     // overlay look: saved, applied to the backdrop, and kept
     const cur = await js('window.ojnablick.getSettings()');
-    await js(`window.ojnablick.saveSettings({ hotkey: ${JSON.stringify(cur.hotkey)}, claudeModel: 'haiku', autoStart: false, stt: ${JSON.stringify(cur.stt)}, dbDir: ${JSON.stringify(cur.dbDir)}, overlay: { color: '#1a0033', opacity: 0.5 } }).then((r) => { settings = r; applyOverlay(r.overlay); })`);
+    await js(`window.ojnablick.saveSettings({ hotkey: ${JSON.stringify(cur.hotkey)}, claudeModel: 'haiku', autoStart: false, stt: ${JSON.stringify(cur.stt)}, overlay: { color: '#1a0033', opacity: 0.5 } }).then((r) => { settings = r; applyOverlay(r.overlay); })`);
     out.overlay = { saved: (await js('window.ojnablick.getSettings()')).overlay, backdrop: await js(`getComputedStyle(document.getElementById('backdrop')).backgroundColor`) };
     await js('openSettings().then(() => 0)');
     await sleep(300);

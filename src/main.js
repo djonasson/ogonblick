@@ -44,22 +44,40 @@ function loadSettings() {
   }
   i18n.setLanguage(settings.language);
 }
-const persistSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+// The file holds the (encrypted) API key: readable by this user only.
+function persistSettings() {
+  fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(settingsFile, 0o600); } catch {}   // a file created by an older version
+}
 
+// The API key is only ever written to disk encrypted by the operating system. Where that is not
+// possible (no keyring; on Linux the 'basic_text' backend is no real encryption) the key is kept
+// in memory and has to be entered again after a restart.
+let sessionKey = '';
+const canEncrypt = () => safeStorage.isEncryptionAvailable()
+  && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text');
 function sttKey() {
+  if (sessionKey) return sessionKey;
   const enc = settings.stt.keyEnc;
   if (!enc) return '';
-  try {
-    return enc.startsWith('plain:') ? enc.slice(6) : safeStorage.decryptString(Buffer.from(enc, 'base64'));
-  } catch { return ''; }
+  try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return ''; }
 }
-function encryptKey(key) {
-  return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key).toString('base64') : 'plain:' + key;
+// How to keep `key`: encrypted in the settings file, or for this session only.
+const keepKey = (key) => (canEncrypt()
+  ? { keyEnc: safeStorage.encryptString(key).toString('base64'), sessionKey: '' }
+  : { keyEnc: '', sessionKey: key });
+// Older versions stored the key unencrypted when no encryption was available: take it out of the file.
+function dropPlainKey() {
+  if (!String(settings.stt.keyEnc).startsWith('plain:')) return;
+  const kept = keepKey(settings.stt.keyEnc.slice(6));
+  settings.stt.keyEnc = kept.keyEnc;
+  sessionKey = kept.sessionKey;
+  persistSettings();
 }
 // What the page gets: every setting except the stored API key, plus a few derived values.
 function publicSettings() {
   const { keyEnc, ...sttPublic } = settings.stt;
-  return { ...settings, stt: { ...sttPublic, hasKey: !!keyEnc }, presets: stt.PRESETS,
+  return { ...settings, stt: { ...sttPublic, hasKey: !!(keyEnc || sessionKey), keySessionOnly: !!sessionKey }, presets: stt.PRESETS,
     dbPath: currentDbFile(), dbFallback: !!dbFallbackSince };
 }
 
@@ -232,7 +250,9 @@ function exportText(format) {
   if (format === 'csv') {
     const cols = ['id', 'title', 'priority', 'due', 'status', 'notes', 'created_at', 'done_at'];
     // A leading = + - @ would make a spreadsheet run the cell as a formula: prefix an apostrophe.
-    const cell = (v) => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+    // The same after every separator or line break inside the value: a spreadsheet that expects
+    // another separator (';' in many locales) splits the cell there and starts a new one.
+    const cell = (v) => `"${String(v ?? '').replace(/(^|[;,\t\r\n])(\s*[=+\-@])/g, "$1'$2").replace(/"/g, '""')}"`;
     // The byte order mark makes Excel read the file as UTF-8, so accented letters survive.
     return '\uFEFF' + [cols.join(','), ...tasks.map((t) => cols.map((c) => cell(t[c])).join(','))].join('\r\n');
   }
@@ -290,12 +310,16 @@ function registerIpc() {
     settings.hotkey = String(s.hotkey || previous).trim();
     settings.claudeModel = String(s.claudeModel || 'haiku').trim();
     if (i18n.LANGUAGES.includes(s.language)) { settings.language = s.language; i18n.setLanguage(s.language); }
-    const previousUrl = settings.stt.baseUrl;
-    Object.assign(settings.stt, { preset: s.stt.preset, baseUrl: s.stt.baseUrl.trim(), model: s.stt.model.trim() });
-    if (localStt.MODELS[s.stt.localModel]) settings.stt.localModel = s.stt.localModel;
-    if (s.stt.apiKey) settings.stt.keyEnc = encryptKey(s.stt.apiKey.trim());
     // A saved key belongs to the service it was entered for: never send it to a different address.
-    else if (settings.stt.baseUrl !== previousUrl) settings.stt.keyEnc = '';
+    // The key for the new address is worked out first, then address and key change together.
+    const baseUrl = String(s.stt.baseUrl).trim(), model = String(s.stt.model).trim();
+    const key = String(s.stt.apiKey || '').trim();
+    const kept = key ? keepKey(key)
+      : baseUrl !== settings.stt.baseUrl ? { keyEnc: '', sessionKey: '' }
+        : { keyEnc: settings.stt.keyEnc, sessionKey };
+    Object.assign(settings.stt, { preset: s.stt.preset, baseUrl, model, keyEnc: kept.keyEnc });
+    sessionKey = kept.sessionKey;
+    if (localStt.MODELS[s.stt.localModel]) settings.stt.localModel = s.stt.localModel;
     settings.autoStart = s.autoStart !== false;
     if (/^[a-z]{2,20}$/.test(String(s.accent ?? '')) || HEX_COLOUR.test(s.accent)) settings.accent = s.accent;   // palette name or custom colour
     if (/^(midnight|never|\d{1,4})$/.test(String(s.historyAfter ?? ''))) settings.historyAfter = String(s.historyAfter);
@@ -307,7 +331,9 @@ function registerIpc() {
     const opacity = Number(s.overlay?.opacity);
     if (opacity >= 0 && opacity <= 1) settings.overlay.opacity = opacity;
     autostart.set(settings.autoStart);
-    const dbError = moveDatabase(String(s.dbDir ?? settings.dbDir).trim());
+    // The database folder is not taken from the page: it only changes through settings:chooseDbDir,
+    // where the folder comes from the system dialog and is confirmed. Here: retry an unavailable one.
+    const dbError = moveDatabase(settings.dbDir);
     const hotkeyOk = registerHotkey();
     if (!hotkeyOk) { settings.hotkey = previous; registerHotkey(); }
     persistSettings();
@@ -363,6 +389,7 @@ else {
   app.on('before-quit', () => { app.isQuitting = true; });
   app.whenReady().then(() => {
     loadSettings();
+    dropPlainKey();
     try { openDatabase(); } catch (e) {
       dialog.showErrorBox('Öjnablick', tr('db.openFailed', { dir: settings.dbDir, error: e.message }));
       db.open(defaultDbFile());

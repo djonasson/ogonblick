@@ -450,7 +450,7 @@ async function openSettings() {
   form.language.value = settings.language;
   form.apiKey.value = '';
   syncPresetFields();
-  form.apiKey.placeholder = tr(settings.stt.hasKey ? 'set.keySaved' : 'set.keyPaste');
+  form.apiKey.placeholder = tr(settings.stt.keySessionOnly ? 'set.keySession' : settings.stt.hasKey ? 'set.keySaved' : 'set.keyPaste');
   showDbPath(settings);
   $('settings-msg').textContent = '';
   $('settings').hidden = false;
@@ -585,7 +585,6 @@ form.addEventListener('submit', async (e) => {
     overlay: formOverlay(),
     micLevel: pickedMicLevel,
     holdMs: Number(form.holdMs.value),
-    dbDir: form.dbDir.value,
     stt: {
       preset: form.preset.value, localModel: form.localModel.value,
       baseUrl: form.baseUrl.value, model: form.model.value, apiKey: form.apiKey.value,
