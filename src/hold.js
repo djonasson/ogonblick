@@ -38,4 +38,29 @@ function watchRelease(accelerator, onRelease) {
   return () => clearInterval(timer);
 }
 
-module.exports = { watchRelease };
+// Linux, shortcut bound in the desktop settings (see trigger.js): the desktop triggers the app
+// again and again while the keys are held (key auto-repeat) and stops when they are released, so
+// the repeats themselves tell whether the keys are still down. ping() is called for every trigger
+// after the first. onHeld() fires once the keys have been held for holdMs, onRelease() when the
+// repeats stop, or when none ever came (a short press).
+const FIRST_REPEAT_MS = 1200;   // longer than any usual delay before auto-repeat starts
+const REPEAT_MS = 150;          // two triggers this close together are auto-repeat, not two presses
+const RELEASE_MS = 300;         // no repeat for this long: the keys are up
+function watchRepeats({ holdMs, onHeld, onRelease }) {
+  const start = Date.now();
+  let last = start, held = false;
+  let timer = setTimeout(onRelease, FIRST_REPEAT_MS);
+  return {
+    ping() {
+      const now = Date.now(), repeating = now - last < REPEAT_MS;
+      last = now;
+      if (!repeating) return;
+      if (!held && now - start >= holdMs) { held = true; onHeld(); }
+      clearTimeout(timer);
+      timer = setTimeout(onRelease, RELEASE_MS);
+    },
+    cancel() { clearTimeout(timer); },
+  };
+}
+
+module.exports = { watchRelease, watchRepeats };

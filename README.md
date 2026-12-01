@@ -31,7 +31,15 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
 ### Linux
 
 1. Make the file executable and start it: `chmod +x Ojnablick.AppImage && ./Ojnablick.AppImage`.
-2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu). Global shortcuts need an X11 session; Wayland is not supported.
+2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu).
+3. On Wayland (the default on GNOME) an app cannot register a global shortcut, so bind it in the
+   desktop's keyboard settings instead: add a custom shortcut for `Ctrl+Shift+Space` with this
+   command, with the path of your AppImage:
+
+       sh -c 'f=$XDG_RUNTIME_DIR/ojnablick-hotkey; [ -p "$f" ] && echo 1 1<> "$f" || exec /path/to/Ojnablick.AppImage'
+
+   Holding the shortcut dictates as on Windows: the desktop repeats the command while the keys are
+   held, which is how Öjnablick knows when you let go.
 
 ### Needed on the PC
 

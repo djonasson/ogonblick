@@ -15,6 +15,7 @@ if (speechWav) {
 }
 app.setPath('userData', profile);
 process.env.OJNABLICK_NO_AUTOSTART = '1';
+process.env.OJNABLICK_TRIGGER = path.join(profile, 'hotkey');   // not the pipe of the app the user is running
 // reuse one downloaded speech model across test runs instead of fetching it into every throwaway profile
 process.env.OJNABLICK_MODEL_CACHE = path.join(os.tmpdir(), 'ojnablick-models'); // never register the test run as a login item
 // Report problems on the console instead of blocking on a dialog.
@@ -193,6 +194,24 @@ app.whenReady().then(async () => {
     await js(`settings.historyAfter = 'never'; boardView = 'active'; 0`);
     const never = await view();
     out.history = { today, nextDay, historyPage, never };
+
+    // Linux: a shortcut bound in the desktop settings arrives through the pipe and repeats while held.
+    if (process.platform === 'linux') {
+      const sent = [], send = win.webContents.send.bind(win.webContents);
+      win.webContents.send = (channel, ...args) => { if (channel.startsWith('hold:')) sent.push(channel); send(channel, ...args); };
+      const press = () => fs.writeFileSync(process.env.OJNABLICK_TRIGGER, '1');
+      await js('window.ojnablick.hide()');
+      await sleep(300);
+      press();                                              // short press: opens the overlay, records nothing
+      await sleep(1600);
+      const tap = { visible: win.isVisible(), events: sent.splice(0) };
+      press();                                              // held: the press, the delay before auto-repeat, the repeats
+      await sleep(500);
+      for (let i = 0; i < 20; i++) { press(); await sleep(30); }
+      const whileHeld = [...sent];
+      await sleep(600);
+      out.desktopShortcut = { tap, whileHeld, afterRelease: sent };
+    }
   } catch (e) { out.error = e.stack; }
   console.log(JSON.stringify(out, null, 2));
   app.isQuitting = true;

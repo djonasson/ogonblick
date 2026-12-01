@@ -8,13 +8,14 @@ const stt = require('./stt');
 const hold = require('./hold');
 const localStt = require('./local-stt');
 const autostart = require('./autostart');
+const trigger = require('./trigger');
 const i18n = require('./i18n');
 const { tr } = i18n;
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
 let win, tray, settings, settingsFile;
-let holding = false, cancelWatch = null, holdTimer = null;
+let holding = false, cancelWatch = null, holdTimer = null, repeatWatch = null, shortcutPipe = null;
 const refineCache = new Map(); // raw text -> { promise of the refined task, time asked }
 
 // ---------- settings ----------
@@ -126,7 +127,8 @@ function openDatabase(previousFile = defaultDbFile()) {
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
-    show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
+    // Linux: the window is made full screen (see showOverlay), which only a resizable window can be.
+    show: false, frame: false, transparent: true, resizable: process.platform === 'linux', movable: false, skipTaskbar: true,
     alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -141,8 +143,12 @@ function createWindow() {
 
 function showOverlay(mode, held) {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  win.setBounds(display.bounds);
+  // Linux: the desktop places and sizes the window. Under Wayland an app cannot position itself, and
+  // with display scaling the screen size Electron reports is not the size the window is measured in,
+  // so the overlay would end up larger than the screen with its corner buttons off the edge.
+  if (process.platform !== 'linux') win.setBounds(display.bounds);
   win.show();
+  if (process.platform === 'linux') win.setFullScreen(true);
   win.focus();
   leaveDbFallback();
   if (mode === 'capture') {   // opening the task list needs neither Claude nor the speech model
@@ -175,6 +181,22 @@ function onHotkey() {
     // No native key state on this platform: the overlay tracks keyup itself.
     setTimeout(() => { holding = false; }, 400);
   }
+}
+
+// Linux: the shortcut pressed through the desktop's own keyboard settings (trigger.js), or the app
+// started a second time. Arrives repeatedly while the keys are held.
+function onDesktopShortcut() {
+  if (!win) return;   // still starting
+  if (repeatWatch) return repeatWatch.ping();
+  if (holding) return;
+  holding = true;
+  repeatWatch = hold.watchRepeats({
+    holdMs: settings.holdMs,
+    onHeld: () => win.webContents.send('hold:record'),
+    onRelease: () => { endHold(); win.webContents.send('hold:end'); },
+  });
+  cancelWatch = () => { repeatWatch.cancel(); repeatWatch = null; };
+  showOverlay('capture', true);
 }
 
 function endHold() {
@@ -384,10 +406,13 @@ function moveDatabase(dir) {
 // ---------- lifecycle ----------
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) showOverlay('capture', false); });   // ignored until the window exists
+  app.on('second-instance', () => {
+    if (process.platform === 'linux') onDesktopShortcut();
+    else if (win) showOverlay('capture', false);   // ignored until the window exists
+  });
   // The window refuses to close so the app stays in the tray; a real quit (tray menu, system
   // shutdown, an installer replacing the app) must be let through.
-  app.on('before-quit', () => { app.isQuitting = true; });
+  app.on('before-quit', () => { app.isQuitting = true; shortcutPipe?.close(); });
   app.whenReady().then(() => {
     loadSettings();
     dropPlainKey();
@@ -404,6 +429,7 @@ else {
     registerIpc();
     createWindow();
     createTray();
+    shortcutPipe = trigger.listen(onDesktopShortcut);
     if (!registerHotkey()) {
       dialog.showErrorBox('Öjnablick', tr('hotkey.taken', { hotkey: settings.hotkey }));
     }
