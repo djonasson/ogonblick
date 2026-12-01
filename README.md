@@ -142,3 +142,6 @@ not run Öjnablick against the same synced file on two computers at once.
 
 `settings.json` stays in the user-data folder. A cloud speech API key, if you add one, is
 encrypted with the OS keychain where available.
+
+The name above the input is set in [Morena](https://befonts.com/morena-typeface.html) by Nirvan Type
+(free for personal and commercial use), embedded as outlines.

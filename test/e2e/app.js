@@ -160,6 +160,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('tray menu', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Öjnablick']);
   await open(0);
   eq('"New task" opens the capture form', [win.isVisible(), await js('mode()'), await js('document.activeElement.id')], [true, 'capture', 'task-input']);
+  eq('the name is shown above the input', await js(`(() => { const l = $('logo').getBoundingClientRect(), i = input.getBoundingClientRect(); return [l.height >= 20, l.width > 150, l.bottom <= i.top, $('logo').getAttribute('aria-label')]; })()`), [true, true, true, 'Öjnablick']);
   const size = await js('[innerWidth, innerHeight]'), bounds = win.getBounds();
   eq('the overlay window is exactly as large as the page it shows', [bounds.width, bounds.height], size);
   check('the hint names the shortcut', (await js(`$('hint').textContent`)).includes('Ctrl+Shift+Space'));
