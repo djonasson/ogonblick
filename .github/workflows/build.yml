@@ -1,4 +1,5 @@
-# Builds the installers on every commit to main, on every tag, and on demand for other branches.
+# Runs the tests and builds the installers on every commit to main, on every tag, and on demand
+# for other branches.
 # A tag also publishes them as a release: the README download links point at the latest one.
 name: Build installers
 
@@ -16,6 +17,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The same tests the pre-push hook runs: unit tests, then the real app end to end on a virtual screen.
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: xvfb-run -a npm test
+
   installer:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -56,7 +70,7 @@ jobs:
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: installer
+    needs: [test, installer]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -4,7 +4,12 @@
   or behaviour visible in the capture form, task list, History or Settings), regenerate the
   screenshots with `npm run screenshots` and commit `docs/screenshots/*.png` with that change.
   Stop the running Öjnablick first: the script needs the global shortcut.
-- `npm run smoke` is the end-to-end check; run it after functional changes. It uses a throwaway
-  profile and never touches the real database.
+- **Tests cover every feature and run before each push** (`.githooks/pre-push` runs `npm test`:
+  unit tests in `test/unit/`, then `test/e2e/` drives the real app with a stand-in Claude CLI,
+  speech service and microphone). A change in behaviour comes with its test: a new or changed
+  check in `test/e2e/app.js`, or a unit test for logic that needs no window. Never skip the hook.
+- `npm run smoke` is the manual check against the real Claude CLI (and real local speech when given
+  a wav); it prints what happened instead of passing or failing. Both use a throwaway profile and
+  never touch the real database.
 - The task database is the user's real data (location set in Settings). Don't modify it from scripts
   unless asked.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Every push is tested first: unit tests, then the real app end to end (see README).
+exec npm test

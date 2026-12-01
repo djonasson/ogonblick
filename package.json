@@ -7,6 +7,10 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "node test/e2e/run.js",
+    "prepare": "node scripts/install-hooks.js",
     "smoke": "electron scripts/smoke.js",
     "screenshots": "electron scripts/screenshots.js",
     "dist:win": "electron-builder --win nsis --x64 --publish never",

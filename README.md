@@ -55,8 +55,14 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
     npm install
     npm start        # lives in the system tray
     npm run dist:win # build dist/Ojnablick-Setup.exe (dist:linux builds the AppImage)
-    npm run smoke    # automated end-to-end check against a throwaway database
-                     # add a screenshot dir and a 16 kHz wav to also test dictation
+    npm test         # unit tests, then the real app end to end (also runs before every push)
+    npm run smoke    # manual check against the real Claude CLI, on a throwaway database
+                     # add a screenshot dir and a 16 kHz wav to also test local dictation
+
+`npm test` needs no Claude account, network or microphone: the end-to-end part (`test/e2e/`) drives
+the real app with stand-ins for the Claude CLI, the speech service and the microphone, in a
+throwaway profile. The overlay shows on screen while it runs. `npm install` sets up the Git hook
+that runs it before each push.
 
 ## Use
 
