@@ -2,7 +2,7 @@
 // Starts the real app twice against one throwaway profile (the second start checks what must
 // survive a restart) and fails if any check fails. Nothing real is touched: no login item, no
 // user database, no Claude account, no speech service, no microphone, not even the clipboard.
-// The overlay does appear on screen while it runs.
+// On Linux it runs without a window; elsewhere the overlay appears on screen while it runs.
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -18,10 +18,15 @@ const env = {
   ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
 };
 
+// Linux: no window is put on screen, so the test neither gets in the way nor picks up what the
+// person at the keyboard is typing (their key presses would end a simulated hold of the shortcut).
+// E2E_SHOW=1 shows the overlay while it is tested.
+const hidden = process.platform === 'linux' && !process.env.E2E_SHOW ? ['--ozone-platform=headless'] : [];
+
 let failed = false;
 for (const phase of ['1', '2']) {
   if (phase === '2') prepareRestart();
-  const r = spawnSync(electron, [path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: phase }, stdio: 'inherit', timeout: 240000 });
+  const r = spawnSync(electron, [...hidden, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: phase }, stdio: 'inherit', timeout: 240000 });
   if (r.status !== 0) { failed = true; console.log(`end-to-end phase ${phase}: ${r.error ? r.error.message : 'exit code ' + r.status}`); break; }
 }
 fs.rmSync(profile, { recursive: true, force: true });
