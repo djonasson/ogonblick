@@ -253,7 +253,7 @@ function exportText(format) {
     // The same after every separator or line break inside the value: a spreadsheet that expects
     // another separator (';' in many locales) splits the cell there and starts a new one. Spaces
     // and quotes in front of the character are skipped by some spreadsheets, so they do not hide it.
-    const cell = (v) => `"${String(v ?? '').replace(/(^|[;,\t\r\n])([\s"]*[=+\-@])/g, "$1'$2").replace(/"/g, '""')}"`;
+    const cell = (v) => `"${String(v ?? '').replace(/(^|[;,\t\r\n])((?:[^\S\t\r\n]|")*)(?=[=+\-@])/g, "$1$2'").replace(/"/g, '""')}"`;
     // The byte order mark makes Excel read the file as UTF-8, so accented letters survive.
     return '\uFEFF' + [cols.join(','), ...tasks.map((t) => cols.map((c) => cell(t[c])).join(','))].join('\r\n');
   }

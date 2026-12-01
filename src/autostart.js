@@ -14,19 +14,35 @@ const quote = (s) => '"' + s.replace(/(["`$\\])/g, '\\$1') + '"';
 // The real path of `file` (symbolic links resolved) when no other local user could put something
 // else there before the next login, otherwise null. Not trusted: a shared temporary folder, or the
 // file or one of its parent folders belonging to someone other than this user or root, writable by
-// everyone, or writable by a group other than this user's own (root's choice of group is accepted).
+// everyone, or writable by a group (other than root's own, or this user's verified private group).
 // The entry names the resolved path, so what was checked is what runs.
+// Whether this user's primary group is theirs alone: it carries the user's name, lists no other
+// member, and is no other account's primary group. Accounts from a directory service are not in
+// these files, so the group then counts as shared.
+function privateGroup() {
+  try {
+    const uid = process.getuid(), gid = process.getgid();
+    const rows = (f) => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => l.split(':'));
+    const accounts = rows('/etc/passwd');
+    const me = accounts.find((a) => Number(a[2]) === uid);
+    const group = rows('/etc/group').find((g) => Number(g[2]) === gid);
+    if (!me || !group || group[0] !== me[0]) return false;
+    if ((group[3] || '').split(',').some((m) => m && m !== me[0])) return false;
+    return !accounts.some((a) => Number(a[3]) === gid && a !== me);
+  } catch { return false; }
+}
+
 function trustedPath(file) {
   try {
     const real = fs.realpathSync(file);
     const shared = [os.tmpdir(), '/tmp', '/var/tmp', '/dev/shm'].map((d) => { try { return fs.realpathSync(d); } catch { return d; } });
     if (shared.some((d) => real === d || real.startsWith(d + path.sep))) return null;
-    const me = process.getuid(), myGroup = process.getgid();
+    const me = process.getuid(), myGroup = process.getgid(), mine = privateGroup();
     for (let p = real; ; p = path.dirname(p)) {
       const st = fs.statSync(p);
       if (st.uid !== 0 && st.uid !== me) return null;
       if (st.mode & 0o002) return null;
-      if ((st.mode & 0o020) && st.uid !== 0 && st.gid !== myGroup) return null;
+      if ((st.mode & 0o020) && !(st.uid === 0 && st.gid === 0) && !(mine && st.gid === myGroup)) return null;
       if (path.dirname(p) === p) return real;
     }
   } catch { return null; }   // cannot be checked: do not trust it
