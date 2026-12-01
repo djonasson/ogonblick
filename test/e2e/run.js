@@ -1,7 +1,8 @@
 // End-to-end test: `npm run test:e2e`.
 // Starts the real app twice against one throwaway profile (the second start checks what must
 // survive a restart) and fails if any check fails. Nothing real is touched: no login item, no
-// user database, no Claude account, no speech service, no microphone, not even the clipboard.
+// user database, no Claude account, no speech service, no release feed, no microphone, not even
+// the clipboard.
 // On Linux it runs without a window; elsewhere the overlay appears on screen while it runs.
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -34,6 +35,9 @@ function run(flags) {
       console.log(`end-to-end phase ${phase}: ${r.error ? r.error.message : r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status}`);
       return r.signal && !r.error ? 'crashed' : 'failed';
     }
+    // An update installed on quit starts the new version once with this set: it must exit at once.
+    const r = spawnSync(electron, [...flags, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: 'exit', APPIMAGE_EXIT_AFTER_INSTALL: 'true' }, stdio: 'inherit', timeout: 60000 });
+    if (r.status !== 0) { console.log('end-to-end: the app did not exit when started to finish an update'); return 'failed'; }
     return 'passed';
   } finally { fs.rmSync(profile, { recursive: true, force: true }); }
 }

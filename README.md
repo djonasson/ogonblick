@@ -20,6 +20,10 @@ Download the latest build for your platform. The links always point at the most 
 | Windows 10/11 (64-bit) | [Ojnablick-Setup.exe](https://github.com/djonasson/ojnablick/releases/latest/download/Ojnablick-Setup.exe) | Supported |
 | Linux (64-bit, AppImage) | [Ojnablick.AppImage](https://github.com/djonasson/ojnablick/releases/latest/download/Ojnablick.AppImage) | Experimental, untested |
 
+Öjnablick keeps itself up to date: it looks for a newer release when it starts and every few
+hours, downloads it in the background and installs it the next time it quits. When an update is
+waiting, the tray menu has **Restart to update**.
+
 ### Windows
 
 1. Run `Ojnablick-Setup.exe`. It installs for the current user (no administrator rights) and starts Öjnablick.
@@ -31,7 +35,8 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
 ### Linux
 
 1. Make the file executable and start it: `chmod +x Ojnablick.AppImage && ./Ojnablick.AppImage`.
-2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu).
+2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu, `libfuse2t64` from Ubuntu 24.04 on).
+   Keep the file somewhere you can write to (not a system folder): an update replaces it in place.
 3. On Wayland (the default on GNOME) an app cannot register a global shortcut, so bind it in the
    desktop's keyboard settings instead: add a custom shortcut for `Ctrl+Shift+Space` with this
    command, with the path of your AppImage:
@@ -60,9 +65,13 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
                      # add a screenshot dir and a 16 kHz wav to also test local dictation
 
 `npm test` needs no Claude account, network or microphone: the end-to-end part (`test/e2e/`) drives
-the real app with stand-ins for the Claude CLI, the speech service and the microphone, in a
-throwaway profile. On Linux it runs without a window where it can (`E2E_SHOW=1` shows it). `npm install` sets up the Git hook
+the real app with stand-ins for the Claude CLI, the speech service, the release feed and the
+microphone, in a throwaway profile. On Linux it runs without a window where it can (`E2E_SHOW=1` shows it). `npm install` sets up the Git hook
 that runs it before each push.
+
+To release: set the new `version` in `package.json`, commit, and push a tag `v<version>`. The
+workflow builds the installers and publishes them; installed copies pick the release up by
+themselves. A build run from source or from an unpacked folder never updates itself.
 
 ## Use
 

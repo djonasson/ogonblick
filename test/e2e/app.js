@@ -1,8 +1,9 @@
 // The end-to-end checks themselves; started by run.js inside Electron.
 // The real app (src/main.js) runs unchanged. Around it: a stand-in Claude CLI, a local stand-in
-// for the cloud speech service, Chromium's fake microphone, and native dialogs, the tray menu,
-// the global shortcut and the clipboard captured instead of shown or used.
+// for the cloud speech service and for the release feed, Chromium's fake microphone, and native
+// dialogs, the tray menu, the global shortcut and the clipboard captured instead of shown or used.
 const { app, BrowserWindow, Menu, clipboard, dialog, globalShortcut } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -36,9 +37,22 @@ globalShortcut.register = (accelerator, press) => {
 globalShortcut.unregisterAll = () => {};
 process.on('uncaughtException', (e) => { console.log('UNCAUGHT', e.stack); app.exit(1); });
 
-// ---- stand-in for a cloud speech service ----
+// ---- stand-in for a cloud speech service, and for the release feed updates come from ----
 const speech = { text: '', status: 200, requests: [] };
+// The "new version" is a script that notes it was started, in place of a real AppImage.
+const update = { offered: false, requests: [], version: '999.0.0',
+  file: Buffer.from('#!/bin/sh\necho "started exit=$APPIMAGE_EXIT_AFTER_INSTALL" >> "$E2E_PROFILE/installed"\n') };
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/updates/')) {
+    const name = req.url.slice('/updates/'.length).split('?')[0];
+    update.requests.push(name);
+    const sha512 = crypto.createHash('sha512').update(update.file).digest('base64');
+    const body = !update.offered ? null
+      : name === 'latest-linux.yml' ? `version: ${update.version}\nfiles:\n  - url: Ojnablick.AppImage\n    sha512: ${sha512}\n    size: ${update.file.length}\npath: Ojnablick.AppImage\nsha512: ${sha512}\nreleaseDate: '2026-01-01T00:00:00.000Z'\n`
+      : name === 'Ojnablick.AppImage' ? update.file : null;
+    res.writeHead(body ? 200 : 404);
+    return res.end(body || '');
+  }
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
@@ -73,12 +87,25 @@ const dayIso = (offset) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Updates are checked on Linux, where the app replaces a single file (here a stand-in for it in
+// the profile). The server has to be up before the app starts: it looks for an update at once.
+const appImage = path.join(profile, 'Ojnablick.AppImage');
+let db;
+server.listen(0, '127.0.0.1', () => {
+if (process.platform === 'linux') {
+  if (!fs.existsSync(appImage)) fs.writeFileSync(appImage, 'the installed version');
+  fs.writeFileSync(path.join(profile, 'update.yml'), `provider: generic\nurl: http://127.0.0.1:${server.address().port}/updates\nupdaterCacheDirName: ojnablick-e2e-updater\n`);
+  Object.assign(process.env, { APPIMAGE: appImage, XDG_CACHE_HOME: path.join(profile, 'cache'), OJNABLICK_UPDATE_CONFIG: path.join(profile, 'update.yml') });
+  require('electron-updater').autoUpdater.logger = null;   // it narrates every step on the console
+}
+
 require('../../src/main.js');
-const db = require('../../src/db');
+db = require('../../src/db');
 
 app.whenReady().then(async () => {
+  // Phase 'exit' starts the app the way an update does to finish installing: it must have quit by now.
+  if (phase === 'exit') { console.log('end-to-end phase exit: the app kept running'); return app.exit(1); }
   try {
-    await new Promise((r) => server.listen(0, '127.0.0.1', r));
     await sleep(1500);
     const win = BrowserWindow.getAllWindows()[0];
     win.webContents.send = ((send) => (channel, ...args) => { seen.sent.push(channel); send(channel, ...args); })(win.webContents.send.bind(win.webContents));
@@ -101,6 +128,7 @@ app.whenReady().then(async () => {
   server.close();
   app.isQuitting = true;
   app.exit(failures.length ? 1 : 0);
+});
 });
 
 // =====================================================================================
@@ -497,6 +525,22 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('the page cannot open other windows', [await js(`window.open('https://example.com/') === null`), BrowserWindow.getAllWindows().length], [true, 1]);
   eq('the page has no access to Node', await js(`[typeof require, typeof process]`), ['undefined', 'undefined']);
   eq('nothing was reported as an error along the way', seen.errors, []);
+
+  if (process.platform !== 'linux') return;
+  section('updates');
+  const { autoUpdater } = require('electron-updater');   // the same object the app uses
+  check('the app looks for an update when it starts', update.requests.includes('latest-linux.yml'), update.requests);
+  eq('none available (or no connection): nothing is offered or reported', [seen.tray.length, seen.errors], [4, []]);
+  update.offered = true;
+  await autoUpdater.checkForUpdates();   // the app itself checks again every few hours
+  check('a newer release is downloaded and the tray menu offers to restart', await until(() => seen.tray[0].label === 'Restart to update to 999.0.0', 15000), seen.tray.map((i) => i.label || i.type));
+  eq('the rest of the menu is still there', seen.tray.slice(1).map((i) => i.label || i.type), ['separator', 'New task', 'Task list', 'separator', 'Quit Öjnablick']);
+  check('the download was checked against the release and is waiting', update.requests.includes('Ojnablick.AppImage') && fs.readFileSync(appImage, 'utf8') === 'the installed version');
+  const restarts = [];
+  autoUpdater.quitAndInstall = (...args) => restarts.push(args);
+  seen.tray[0].click();
+  eq('choosing it installs the update and starts the new version', [restarts, app.isQuitting], [[[true, true]], true]);
+  // Not restarted here: the update is left to be installed when this run quits (checked after the restart).
 }
 
 // =====================================================================================
@@ -510,6 +554,13 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
   eq('the saved look is applied', await js(`[getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), getComputedStyle($('backdrop')).backgroundColor]`), ['#123456', 'rgba(26, 0, 51, 0.5)']);
   const file = fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8');
   eq('a key stored unencrypted by an older version is taken out of the file, and still works', [file.includes('legacy-key'), file.includes('plain:'), s.stt.hasKey], [false, false, true]);
+
+  if (process.platform === 'linux') {
+    section('update installed on quit');
+    check('the downloaded version replaced the installed one when the app quit', fs.readFileSync(appImage).equals(update.file));
+    eq('it was started once to finish installing, and told to exit', fs.readFileSync(path.join(profile, 'installed'), 'utf8'), 'started exit=true\n');
+    eq('the tray menu no longer offers an update', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Öjnablick']);
+  }
 
   section('database folder unavailable');
   check('the problem is reported once', seen.errors.length === 1 && seen.errors[0].includes(path.join(process.env.E2E_PROFILE, 'blocked', 'db')), seen.errors);

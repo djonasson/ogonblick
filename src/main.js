@@ -8,6 +8,7 @@ const stt = require('./stt');
 const hold = require('./hold');
 const localStt = require('./local-stt');
 const autostart = require('./autostart');
+const updater = require('./updater');
 const trigger = require('./trigger');
 const i18n = require('./i18n');
 const exporter = require('./export');
@@ -242,10 +243,11 @@ function createTray() {
   labelTray();
 }
 
-// Tray texts; called again when the language or the shortcut changes.
+// Tray texts; called again when the language or the shortcut changes, or an update is ready.
 function labelTray() {
   tray.setToolTip(tr('tray.tooltip', { hotkey: settings.hotkey }));
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...(updater.ready() ? [{ label: tr('tray.update', { version: updater.ready() }), click: updater.restart }, { type: 'separator' }] : []),
     { label: tr('tray.new'), click: () => showOverlay('capture', false) },
     { label: tr('tray.board'), click: () => showOverlay('board', false) },
     { type: 'separator' },
@@ -399,7 +401,10 @@ function moveDatabase(dir) {
 }
 
 // ---------- lifecycle ----------
-if (!app.requestSingleInstanceLock()) app.quit();
+// An update installed while quitting starts the new AppImage once with this set, only to let it
+// register itself with the desktop: there is nothing to do, and the old instance waits for the exit.
+if (process.env.APPIMAGE_EXIT_AFTER_INSTALL) app.exit(0);
+else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => {
     if (process.platform === 'linux') onDesktopShortcut();
@@ -426,6 +431,7 @@ else {
     createWindow();
     createTray();
     shortcutPipe = trigger.listen(onDesktopShortcut);
+    updater.start(labelTray);
     if (!registerHotkey()) {
       dialog.showErrorBox('Öjnablick', tr('hotkey.taken', { hotkey: settings.hotkey }));
     }

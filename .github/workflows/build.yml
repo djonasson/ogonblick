@@ -1,6 +1,7 @@
 # Runs the tests and builds the installers on every commit to main, on every tag, and on demand
 # for other branches.
-# A tag also publishes them as a release: the README download links point at the latest one.
+# A tag also publishes them as a release: the README download links point at the latest one, and
+# installed copies update themselves from it (the latest*.yml files tell them what is current).
 name: Build installers
 
 on:
@@ -28,6 +29,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Installed copies compare version numbers: a release whose tag says otherwise would never arrive.
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: xvfb-run -a npm test   # no window is shown, but graphics setup still wants a display
 
   installer:
@@ -42,13 +46,18 @@ jobs:
             os: windows-latest
             script: dist:win
             artifact: Ojnablick-windows
-            file: dist/Ojnablick-Setup.exe
+            files: |
+              dist/Ojnablick-Setup.exe
+              dist/Ojnablick-Setup.exe.blockmap
+              dist/latest.yml
           # Linux AppImage.
           - name: linux-installer
             os: ubuntu-latest
             script: dist:linux
             artifact: Ojnablick-linux
-            file: dist/Ojnablick.AppImage
+            files: |
+              dist/Ojnablick.AppImage
+              dist/latest-linux.yml
     env:
       # electron-builder downloads the Electron build for the target platform itself.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -63,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}-${{ github.sha }}
-          path: ${{ matrix.file }}
+          path: ${{ matrix.files }}
           if-no-files-found: error
           retention-days: 30
 
@@ -79,6 +88,6 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dist/Ojnablick-Setup.exe dist/Ojnablick.AppImage --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+      - run: gh release create "$GITHUB_REF_NAME" dist/Ojnablick-Setup.exe dist/Ojnablick-Setup.exe.blockmap dist/latest.yml dist/Ojnablick.AppImage dist/latest-linux.yml --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

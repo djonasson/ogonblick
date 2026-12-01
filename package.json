@@ -1,6 +1,6 @@
 {
   "name": "ojnablick",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Hold a hotkey, say it, it is a task.",
   "author": "Daniel Jonasson",
   "main": "src/main.js",
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
+    "electron-updater": "^6.8.11",
     "koffi": "^3.3.8"
   },
   "build": {
@@ -32,6 +33,13 @@
     "directories": {
       "output": "dist"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "djonasson",
+        "repo": "ojnablick"
+      }
+    ],
     "win": {
       "target": "nsis",
       "icon": "build/icon.png",
