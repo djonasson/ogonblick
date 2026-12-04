@@ -9,8 +9,9 @@ const formerName = require('./former-name');
 // When run from source the executable is Electron itself, so it needs the app folder as argument.
 const launchArgs = () => (app.isPackaged ? [] : [app.getAppPath()]);
 
-// Desktop Entry quoting: wrap in double quotes and escape the characters that are special inside them.
-const quote = (s) => '"' + s.replace(/(["`$\\])/g, '\\$1') + '"';
+// Desktop Entry quoting: wrap in double quotes and escape the characters that are special inside
+// them; % starts a field code in Exec, so a literal one is doubled.
+const quote = (s) => '"' + s.replace(/(["`$\\])/g, '\\$1').replace(/%/g, '%%') + '"';
 
 // The real path of `file` (symbolic links resolved) when no other local user could put something
 // else there before the next login, otherwise null. Not trusted: a shared temporary folder, or the
@@ -36,6 +37,7 @@ function privateGroup() {
 function trustedPath(file) {
   try {
     const real = fs.realpathSync(file);
+    if (/[\r\n]/.test(real)) return null;   // cannot be written on one Exec line
     const shared = [os.tmpdir(), '/tmp', '/var/tmp', '/dev/shm'].map((d) => { try { return fs.realpathSync(d); } catch { return d; } });
     if (shared.some((d) => real === d || real.startsWith(d + path.sep))) return null;
     const me = process.getuid(), myGroup = process.getgid(), mine = privateGroup();
@@ -49,27 +51,35 @@ function trustedPath(file) {
   } catch { return null; }   // cannot be checked: do not trust it
 }
 
+// Returns false when start at login was asked for but could not be set up (the program sits where
+// another user could replace it), so Settings can say so.
 function set(enabled) {
-  if (process.env.OGONBLICK_NO_AUTOSTART) return; // used by the test scripts
+  if (process.env.OGONBLICK_NO_AUTOSTART) return true; // used by the test scripts
   if (process.platform === 'linux') {
     const folder = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart');
     const file = path.join(folder, 'ogonblick.desktop');
+    // Run from source (npm start), an entry of the installed app is left alone: a development run
+    // must not take over, or remove, the user's start at login.
+    const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (!app.isPackaged && existing && !existing.includes(quote(app.getAppPath()))) return true;
     fs.rmSync(path.join(folder, `${formerName.NAME}.desktop`), { force: true });   // written under the app's former name
     // Inside an AppImage the running binary sits in a temporary mount under /tmp. That path is gone
     // after exit, and another local user could recreate it, so the entry must name the AppImage
     // file itself; a path another user could replace is never written.
     const exe = process.env.APPIMAGE || process.execPath;
     const command = enabled ? [exe, ...launchArgs()].map(trustedPath) : [];
-    if (!enabled || command.includes(null)) return fs.rmSync(file, { force: true });
+    if (!enabled || command.includes(null)) { fs.rmSync(file, { force: true }); return !enabled; }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, [
       '[Desktop Entry]', 'Type=Application', 'Name=Ögonblick',
       `Exec=${command.map(quote).join(' ')}`,
       'X-GNOME-Autostart-enabled=true', '',
     ].join('\n'));
-    return;
+    return true;
   }
+  if (!app.isPackaged) return true;   // as above: a development run never changes the login item
   app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath, args: launchArgs() });
+  return true;
 }
 
 module.exports = { set };

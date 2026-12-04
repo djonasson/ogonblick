@@ -93,6 +93,31 @@ test('no entry for a program another user could replace', { skip }, () => {
   }
 });
 
+test('a run from source leaves the installed app\'s entry alone', { skip }, () => {
+  const installed = program();
+  setWith(installed);
+  const before = entry();
+  electron.app.isPackaged = false;
+  fs.mkdirSync(path.join(dir, 'app'));
+  setWith(program(path.join(dir, 'electron')));
+  assert.equal(entry(), before);
+  setWith(program(path.join(dir, 'electron')), false);
+  assert.equal(entry(), before, 'not even switched off');
+});
+
+test('start at login that cannot be set up is reported; % and line breaks are handled', { skip }, () => {
+  electron.app.isPackaged = true;
+  assert.equal(require('../../src/autostart').set(true), true);
+  const exe = program(path.join(dir, '100% sure'));
+  setWith(exe);
+  assert.equal(exec(), `"${exe.replace('%', '%%')}"`);
+  const original = Object.getOwnPropertyDescriptor(process, 'execPath');
+  Object.defineProperty(process, 'execPath', { value: path.join(os.tmpdir(), 'ogonblick-bin'), configurable: true });
+  try { assert.equal(require('../../src/autostart').set(true), false); } finally { Object.defineProperty(process, 'execPath', original); }
+  assert.equal(entry(), null);
+  assert.equal(require('../../src/autostart').set(false), true, 'switched off is no failure');
+});
+
 test('the tests themselves never register a login item', { skip }, () => {
   process.env.OGONBLICK_NO_AUTOSTART = '1';
   setWith(program());

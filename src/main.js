@@ -13,46 +13,24 @@ const trigger = require('./trigger');
 const i18n = require('./i18n');
 const exporter = require('./export');
 const formerName = require('./former-name');
+const settingsStore = require('./settings');
 const { tr } = i18n;
 
-const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
-
-let win, tray, settings, settingsFile;
+let win, tray, settings, settingsFile, settingsBroken = false, autostartOk = true;
 let holding = false, cancelWatch = null, holdTimer = null, repeatWatch = null, shortcutPipe = null;
 const refineCache = new Map(); // raw text -> { promise of the refined task, time asked }
 
-// ---------- settings ----------
-const DEFAULTS = {
-  hotkey: 'Ctrl+Shift+Space',
-  autoStart: true, // launch at login
-  accent: 'coral', // primary colour: a palette name from ui/app.js, or a custom #rrggbb
-  holdMs: 200, // holding the shortcut longer than this (milliseconds) starts dictation; a shorter press just opens the overlay
-  micLevel: 0, // microphone sensitivity: sound below this level is not speech; 0 = automatic
-  historyAfter: 'midnight', // when done tasks leave the board: 'midnight', 'never', or a number of hours
-  overlay: { color: '#090a0e', opacity: 0.84 }, // backdrop colour and how much of the desktop it hides
-  dbDir: '', // folder holding tasks.db; blank = the app's own data folder
-  claudeModel: 'haiku',
-  // localModel: which model the 'local' preset runs, see MODELS in local-stt.js ('fast' or 'accurate')
-  stt: { preset: 'local', ...stt.PRESETS.local, localModel: 'fast', keyEnc: '' },
-};
-
+// ---------- settings (rules in settings.js) ----------
 function loadSettings() {
   settingsFile = path.join(app.getPath('userData'), 'settings.json');
-  let saved = {};
-  try { saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
-  settings = { ...DEFAULTS, ...saved, stt: { ...DEFAULTS.stt, ...(saved.stt || {}) },
-    overlay: { ...DEFAULTS.overlay, ...(saved.overlay || {}) } };
+  ({ settings, broken: settingsBroken } = settingsStore.load(settingsFile));
   // Interface and dictation language. First run: follow the system language where we support it.
   if (!i18n.LANGUAGES.includes(settings.language)) {
     settings.language = i18n.LANGUAGES.find((l) => app.getLocale().toLowerCase().startsWith(l)) || 'en';
   }
   i18n.setLanguage(settings.language);
 }
-// The file holds the (encrypted) API key: readable by this user only.
-function persistSettings() {
-  fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
-  try { fs.chmodSync(settingsFile, 0o600); } catch {}   // a file created by an older version
-}
+const persistSettings = () => settingsStore.save(settingsFile, settings);
 
 // The API key is only ever written to disk encrypted by the operating system. Where that is not
 // possible (no keyring; on Linux the 'basic_text' backend is no real encryption) the key is kept
@@ -60,12 +38,7 @@ function persistSettings() {
 let sessionKey = '';
 const canEncrypt = () => safeStorage.isEncryptionAvailable()
   && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text');
-function sttKey() {
-  if (sessionKey) return sessionKey;
-  const enc = settings.stt.keyEnc;
-  if (!enc) return '';
-  try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return ''; }
-}
+const sttKey = () => settingsStore.keyFor(settings, sessionKey, (enc) => safeStorage.decryptString(Buffer.from(enc, 'base64')));
 // How to keep `key`: encrypted in the settings file, or for this session only.
 const keepKey = (key) => (canEncrypt()
   ? { keyEnc: safeStorage.encryptString(key).toString('base64'), sessionKey: '' }
@@ -80,9 +53,10 @@ function dropPlainKey() {
 }
 // What the page gets: every setting except the stored API key, plus a few derived values.
 function publicSettings() {
-  const { keyEnc, ...sttPublic } = settings.stt;
-  return { ...settings, stt: { ...sttPublic, hasKey: !!(keyEnc || sessionKey), keySessionOnly: !!sessionKey }, presets: stt.PRESETS,
-    dbPath: currentDbFile(), dbFallback: !!dbFallbackSince };
+  const { keyEnc, keyUrl, ...sttPublic } = settings.stt;
+  const hasKey = !!(keyEnc || sessionKey) && (keyUrl === settings.stt.baseUrl || settings.stt.preset === 'local');
+  return { ...settings, stt: { ...sttPublic, hasKey, keySessionOnly: hasKey && !!sessionKey }, presets: stt.PRESETS,
+    dbPath: currentDbFile(), dbFallback: !!dbFallbackSince, autoStartFailed: settings.autoStart && !autostartOk };
 }
 
 function configureLocalStt() {
@@ -109,19 +83,30 @@ const dbFile = () => (settings.dbDir ? path.join(settings.dbDir, 'tasks.db') : d
 let dbFallbackSince = null;
 const currentDbFile = () => (dbFallbackSince ? defaultDbFile() : dbFile());
 
+// Back from the fallback once the configured database is there again: the tasks created meanwhile
+// move into it. Called whenever the overlay opens and when Settings are saved.
 function leaveDbFallback() {
   if (!dbFallbackSince) return;
   try {
-    openDatabase(dbFile());                                   // throws while the folder is still unavailable
+    openConfigured();                                         // throws while it is still unavailable
     db.importSince(defaultDbFile(), dbFallbackSince);
     dbFallbackSince = null;
     changed();
   } catch { db.open(defaultDbFile()); }
 }
 
-// Opens the configured database. When the folder has no database yet, the
-// tasks from the previous location are copied over so nothing is left behind.
-function openDatabase(previousFile = defaultDbFile()) {
+// Opens the database in the configured folder. A configured folder must already hold its tasks.db:
+// a folder that is there without it is a synced folder that has not arrived yet or a drive that is
+// not mounted, and creating a new database there would hide the real one.
+function openConfigured() {
+  const file = dbFile();
+  if (settings.dbDir && !fs.existsSync(file)) throw new Error(tr('db.missing', { file }));
+  db.open(file);
+}
+
+// Switches to the database in the configured folder, chosen by the user just now. When that folder
+// has no database yet, the tasks from `previousFile` are copied over so nothing is left behind.
+function openMoved(previousFile) {
   const file = dbFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (file !== previousFile && !fs.existsSync(file) && fs.existsSync(previousFile)) {
@@ -332,33 +317,13 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => publicSettings());
   ipcMain.handle('settings:save', (_e, s) => {
     const previous = settings.hotkey;
-    settings.hotkey = String(s.hotkey || previous).trim();
-    settings.claudeModel = String(s.claudeModel || 'haiku').trim();
-    if (i18n.LANGUAGES.includes(s.language)) { settings.language = s.language; i18n.setLanguage(s.language); }
-    // A saved key belongs to the service it was entered for: never send it to a different address.
-    // The key for the new address is worked out first, then address and key change together.
-    const baseUrl = String(s.stt.baseUrl).trim(), model = String(s.stt.model).trim();
-    const key = String(s.stt.apiKey || '').trim();
-    const kept = key ? keepKey(key)
-      : baseUrl !== settings.stt.baseUrl ? { keyEnc: '', sessionKey: '' }
-        : { keyEnc: settings.stt.keyEnc, sessionKey };
-    Object.assign(settings.stt, { preset: s.stt.preset, baseUrl, model, keyEnc: kept.keyEnc });
-    sessionKey = kept.sessionKey;
-    if (localStt.MODELS[s.stt.localModel]) settings.stt.localModel = s.stt.localModel;
-    settings.autoStart = s.autoStart !== false;
-    if (/^[a-z]{2,20}$/.test(String(s.accent ?? '')) || HEX_COLOUR.test(s.accent)) settings.accent = s.accent;   // palette name or custom colour
-    if (/^(midnight|never|\d{1,4})$/.test(String(s.historyAfter ?? ''))) settings.historyAfter = String(s.historyAfter);
-    const holdMs = Number(s.holdMs);
-    if (Number.isInteger(holdMs) && holdMs >= 0 && holdMs <= 3000) settings.holdMs = holdMs;
-    const micLevel = Number(s.micLevel);
-    if (micLevel >= 0 && micLevel <= 0.2) settings.micLevel = micLevel;
-    if (HEX_COLOUR.test(s.overlay?.color)) settings.overlay.color = s.overlay.color;
-    const opacity = Number(s.overlay?.opacity);
-    if (opacity >= 0 && opacity <= 1) settings.overlay.opacity = opacity;
-    autostart.set(settings.autoStart);
-    // The database folder is not taken from the page: it only changes through settings:chooseDbDir,
-    // where the folder comes from the system dialog and is confirmed. Here: retry an unavailable one.
-    const dbError = moveDatabase(settings.dbDir);
+    const merged = settingsStore.merge(settings, s || {}, { keepKey, sessionKey, languages: i18n.LANGUAGES, localModels: Object.keys(localStt.MODELS) });
+    if (merged.error) return { ...publicSettings(), hotkeyOk: true, urlError: merged.error };
+    settings = merged.settings;
+    sessionKey = merged.sessionKey;
+    i18n.setLanguage(settings.language);
+    autostartOk = autostart.set(settings.autoStart);
+    leaveDbFallback();   // an unavailable database folder may be back
     const hotkeyOk = registerHotkey();
     if (!hotkeyOk) { settings.hotkey = previous; registerHotkey(); }
     persistSettings();
@@ -366,7 +331,7 @@ function registerIpc() {
     ai.configure({ model: settings.claudeModel });
     ai.coolDown();
     configureLocalStt();
-    return { ...publicSettings(), hotkeyOk, dbError };
+    return { ...publicSettings(), hotkeyOk };
   });
   // Folder picker for the database location, followed by a confirmation.
   // `reset` goes back to the default folder. Applies the change immediately.
@@ -383,7 +348,9 @@ function registerIpc() {
       dir = picked.filePaths[0];
     }
     const target = dir ? path.join(dir, 'tasks.db') : defaultDbFile();
-    if (target === currentDbFile()) return unchanged();
+    // While the configured folder is unavailable, "Default" (or any folder) is a real change, even
+    // though the default database is the one in use.
+    if (!dbFallbackSince && target === dbFile()) return unchanged();
     const existing = fs.existsSync(target);
     const answer = await dialog.showMessageBox(win, {
       type: 'question', buttons: [tr(existing ? 'db.useButton' : 'db.moveButton'), tr('cancel')], defaultId: 0, cancelId: 1,
@@ -398,11 +365,11 @@ function registerIpc() {
   ipcMain.handle('overlay:hide', () => hideOverlay());
 }
 
-// Switches to the database in `dir` ('' = default folder). Returns an error message, or ''.
+// Switches to the database in `dir` ('' = default folder), chosen and confirmed by the user.
+// Returns an error message, or ''.
 function moveDatabase(dir) {
-  if (dir === settings.dbDir && !dbFallbackSince) return '';
   const previousDir = settings.dbDir, previousFile = currentDbFile();
-  try { settings.dbDir = dir; openDatabase(previousFile); dbFallbackSince = null; changed(); return ''; }
+  try { settings.dbDir = dir; openMoved(previousFile); dbFallbackSince = null; changed(); return ''; }
   catch (e) { settings.dbDir = previousDir; db.open(previousFile); return e.message; }
 }
 
@@ -428,8 +395,9 @@ else {
   app.whenReady().then(() => {
     loadSettings();
     dropPlainKey();
-    try { openDatabase(); } catch (e) {
-      dialog.showErrorBox('Ögonblick', tr('db.openFailed', { dir: settings.dbDir, error: e.message }));
+    if (settingsBroken) dialog.showErrorBox('Ögonblick', tr('settings.broken', { file: settingsFile + '.broken' }));
+    try { openConfigured(); } catch (e) {
+      dialog.showErrorBox('Ögonblick', tr('db.openFailed', { dir: settings.dbDir, error: e.message === 'NEWER_DATABASE' ? tr('db.newer') : e.message }));
       db.open(defaultDbFile());
       dbFallbackSince = new Date().toISOString();
     }
@@ -437,7 +405,7 @@ else {
     ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(process.env.OGONBLICK_CLAUDE_BIN ? { bin: process.env.OGONBLICK_CLAUDE_BIN } : {}) });
     session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
-    autostart.set(settings.autoStart); // re-applied on every start so the entry follows the app if it moves
+    autostartOk = autostart.set(settings.autoStart); // re-applied on every start so the entry follows the app if it moves
     configureLocalStt();
     registerIpc();
     createWindow();

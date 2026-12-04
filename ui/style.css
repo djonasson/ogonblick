@@ -145,7 +145,7 @@ body.settings-open main, body.settings-open #corner { visibility: hidden; }
 #settings .row button[type=submit] { background: var(--accent); color: var(--on-accent); border: 0; font-weight: 600; }
 #settings-msg { margin: 0; min-height: 18px; font-size: 13px; color: var(--p2); }
 #db-path { margin: -4px 0 0; word-break: break-all; }
-#db-path.warn { color: var(--p2); }
+#db-path.warn, #autostart-msg { color: var(--p2); }
 
 /* colours */
 #accents { display: flex; align-items: center; gap: 8px; }

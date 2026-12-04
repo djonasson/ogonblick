@@ -458,6 +458,7 @@ async function openSettings() {
   syncPresetFields();
   form.apiKey.placeholder = tr(settings.stt.keySessionOnly ? 'set.keySession' : settings.stt.hasKey ? 'set.keySaved' : 'set.keyPaste');
   showDbPath(settings);
+  $('autostart-msg').hidden = !settings.autoStartFailed;
   $('settings-msg').textContent = '';
   $('settings').hidden = false;
   document.body.classList.add('settings-open');
@@ -596,10 +597,14 @@ form.addEventListener('submit', async (e) => {
       baseUrl: form.baseUrl.value, model: form.model.value, apiKey: form.apiKey.value,
     },
   });
-  setLanguage(r.language);   // the interface, and the language speech is transcribed in
-  if (!r.hotkeyOk) { $('settings-msg').textContent = tr('set.hotkeyTaken', { hotkey: r.hotkey }); form.hotkey.value = r.hotkey; return; }
+  if (r.urlError) { $('settings-msg').textContent = tr(r.urlError === 'URL_INSECURE' ? 'set.urlInsecure' : 'set.urlInvalid'); showTab('voice'); return; }
+  // Everything but a refused shortcut is saved by now: the page must work with what was saved,
+  // even when the panel stays open (or is cancelled) to pick another shortcut.
   settings = r;
-  if (r.dbError) { $('settings-msg').textContent = tr('set.dbError', { error: r.dbError }); form.dbDir.value = r.dbDir; return; }
+  setLanguage(r.language);   // the interface, and the language speech is transcribed in
+  showDbPath(r);
+  $('autostart-msg').hidden = !r.autoStartFailed;
+  if (!r.hotkeyOk) { $('settings-msg').textContent = tr('set.hotkeyTaken', { hotkey: r.hotkey }); form.hotkey.value = r.hotkey; showTab('general'); return; }
   showHint(r.hotkey);
   closeSettings();
   if (mode() === 'board') renderBoard();

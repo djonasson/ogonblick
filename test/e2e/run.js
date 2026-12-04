@@ -40,7 +40,7 @@ function run(flags) {
     if (process.platform === 'linux') {
       const config = path.join(profile, 'xdg'), former = path.join(config, 'ojnablick');
       fs.mkdirSync(path.join(former, 'models'), { recursive: true });
-      fs.writeFileSync(path.join(former, 'settings.json'), JSON.stringify({ accent: '#123456', language: 'en', autoStart: false }));
+      fs.writeFileSync(path.join(former, 'settings.json'), JSON.stringify({ accent: '#123456', language: 'en', autoStart: false, dbDir: path.join(profile, 'gone') }));
       fs.writeFileSync(path.join(former, 'models', 'kept'), '');
       const r = spawnSync(electron, [...flags, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: 'former', XDG_CONFIG_HOME: config }, stdio: 'inherit', timeout: 120000 });
       if (r.status !== 0) { console.log(`end-to-end phase former: ${r.error ? r.error.message : r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status}`); return r.signal && !r.error ? 'crashed' : 'failed'; }

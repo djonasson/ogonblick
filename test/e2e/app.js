@@ -597,12 +597,18 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
   await js(`$('settings-cancel').click(); 0`);
   await js(`window.ogonblick.addTask({ title: 'Created while the folder was away', priority: 2 }).then(() => 0)`);
   await hide();
+  const synced = path.join(process.env.E2E_PROFILE, 'blocked', 'db');
   fs.rmSync(path.join(process.env.E2E_PROFILE, 'blocked'));
-  fs.mkdirSync(path.join(process.env.E2E_PROFILE, 'blocked'));
+  fs.mkdirSync(synced, { recursive: true });   // the folder is there, its database not yet (still syncing)
   await open(1);
-  const back = await until(async () => { const now = await settings(); return now.dbFallback ? null : now; });
-  eq('once the folder is back the app switches to it', back.dbPath, path.join(process.env.E2E_PROFILE, 'blocked', 'db', 'tasks.db'));
-  eq('and brings along the tasks created meanwhile', (await tasks()).map((t) => t.title), ['Created while the folder was away']);
+  await sleep(300);
+  eq('a folder without its database is not taken for it: nothing is created there', [(await settings()).dbFallback, fs.readdirSync(synced)], [true, []]);
+  await hide();
+  db.close(); db.open(path.join(synced, 'tasks.db')); db.add({ title: 'Kept in the synced folder' }); db.close(); db.open(path.join(dataDir, 'tasks.db'));
+  const saved = await js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt } }))`);
+  eq('once the database is back, saving Settings switches to it', [saved.dbFallback, saved.dbPath, saved.dbError, saved.urlError], [false, path.join(synced, 'tasks.db'), undefined, undefined]);
+  eq('and brings along the tasks created meanwhile', (await tasks()).map((t) => t.title), ['Created while the folder was away', 'Kept in the synced folder']);
+  await open(1);
   check('the board shows them', await until(() => js(`__t.rows().includes('Created while the folder was away')`)));
   check('nothing else was reported', seen.errors.length === 1, seen.errors);
   void task; void win;
@@ -610,9 +616,20 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
 
 // =====================================================================================
 // Started as Ögonblick for the first time, on a computer where it ran as Öjnablick before.
-async function formerNameData({ settings }) {
+async function formerNameData({ settings, js, tasks }) {
   section('data from the former name');
   const config = process.env.XDG_CONFIG_HOME;
   eq('the data folder is moved to the new name, models and all', [fs.existsSync(path.join(config, 'ojnablick')), fs.existsSync(path.join(app.getPath('userData'), 'models', 'kept')), path.dirname(app.getPath('userData'))], [false, true, config]);
   eq('and its settings are used', (await settings()).accent, '#123456');
+
+  // The former settings named a database folder that is gone for good.
+  section('database folder gone for good');
+  const gone = await settings();
+  check('the app works on the default database', gone.dbFallback && seen.errors.length === 1, [gone.dbFallback, seen.errors]);
+  const saved = await js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt } }))`);
+  eq('saving Settings meanwhile is no error', [saved.hotkeyOk, saved.dbError, saved.dbFallback], [true, undefined, true]);
+  await js(`window.ogonblick.addTask({ title: 'Made while it was gone' }).then(() => 0)`);
+  dialog.showMessageBox = async () => ({ response: 0 });
+  const reset = await js('window.ogonblick.chooseDbDir({ reset: true })');
+  eq('"Default" makes the default folder the chosen one, tasks and all', [reset.changed, reset.dbDir, reset.dbFallback, (await tasks()).map((t) => t.title)], [true, '', false, ['Made while it was gone']]);
 }

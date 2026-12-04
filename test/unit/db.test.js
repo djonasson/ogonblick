@@ -72,3 +72,43 @@ test('importSince moves the tasks created since a moment from another database',
   db.open(other);
   assert.deepEqual(db.list().map((t) => t.title), ['old'], 'moved tasks leave the other database');
 });
+
+test('the file records its layout version; one from a newer version is refused, not misread', () => {
+  const file = path.join(dir, 'tasks.db');
+  db.close();
+  const { DatabaseSync } = require('node:sqlite');
+  const raw = new DatabaseSync(file);
+  assert.equal(raw.prepare('PRAGMA user_version').get().user_version, db.VERSION);
+  raw.exec(`PRAGMA user_version = ${db.VERSION + 1}`);
+  raw.close();
+  assert.throws(() => db.open(file), /NEWER_DATABASE/);
+  db.open(path.join(dir, 'other.db'));   // a refused file leaves nothing half-open
+});
+
+test('a database from before versioning is taken over as it is', () => {
+  const file = path.join(dir, 'old.db');
+  const { DatabaseSync } = require('node:sqlite');
+  const raw = new DatabaseSync(file);
+  raw.exec(`CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', raw_text TEXT,
+    priority INTEGER NOT NULL DEFAULT 0, priority_reason TEXT NOT NULL DEFAULT '', priority_manual INTEGER NOT NULL DEFAULT 0, due TEXT,
+    status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT);
+    INSERT INTO tasks (title, created_at, updated_at) VALUES ('from 0.1', '2026-01-01', '2026-01-01');`);
+  raw.close();
+  db.open(file);
+  assert.deepEqual(db.list().map((t) => t.title), ['from 0.1']);
+});
+
+test('importSince changes nothing when it fails halfway', () => {
+  const other = path.join(dir, 'other.db');
+  db.open(other);
+  db.add({ title: 'stranded' });
+  db.open(path.join(dir, 'tasks.db'));
+  const { DatabaseSync } = require('node:sqlite');
+  const raw = new DatabaseSync(other);
+  raw.exec("CREATE TRIGGER no_delete BEFORE DELETE ON tasks BEGIN SELECT RAISE(ABORT, 'locked'); END");
+  raw.close();
+  assert.throws(() => db.importSince(other, '2000-01-01'), /locked/);
+  assert.deepEqual(db.list(), [], 'not copied without being removed there');
+  db.open(other);
+  assert.deepEqual(db.list().map((t) => t.title), ['stranded']);
+});
