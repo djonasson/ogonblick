@@ -17,6 +17,7 @@ beforeEach(() => {
   electron = { app: { isPackaged: true, getAppPath: () => path.join(dir, 'app') } };
   Module._load = function (request, ...rest) { return request === 'electron' ? electron : realLoad.call(this, request, ...rest); };
   process.env.XDG_CONFIG_HOME = config;
+  process.env.XDG_RUNTIME_DIR = dir;   // never the real one: a running Ögonblick has its pipe there
   delete process.env.APPIMAGE;
   delete process.env.OGONBLICK_NO_AUTOSTART;
   delete require.cache[require.resolve('../../src/autostart')];
@@ -126,6 +127,7 @@ test('the tests themselves never register a login item', { skip }, () => {
 
 test('the shortcut pipe: every write triggers, and closing removes it', { skip }, async () => {
   const trigger = require('../../src/trigger');
+  electron.app.isPackaged = false;   // OGONBLICK_TRIGGER is a test hook
   process.env.OGONBLICK_TRIGGER = path.join(dir, 'hotkey');
   fs.writeFileSync(process.env.OGONBLICK_TRIGGER, 'left behind by a crash');
   let count = 0;
@@ -146,7 +148,6 @@ test('the shortcut pipe: every write triggers, and closing removes it', { skip }
 
 test('shortcuts set up under the former name reach the pipe through a link, removed with it', { skip }, async () => {
   const trigger = require('../../src/trigger');
-  process.env.OGONBLICK_TRIGGER = path.join(dir, 'ogonblick-hotkey');
   const former = path.join(dir, 'ojnablick-hotkey');
   fs.writeFileSync(former, 'left behind by the old version');
   let count = 0;
@@ -159,4 +160,16 @@ test('shortcuts set up under the former name reach the pipe through a link, remo
   } finally { pipe.close(); delete process.env.OGONBLICK_TRIGGER; }
   assert.equal(fs.existsSync(former), false);
   assert.equal(fs.lstatSync(former, { throwIfNoEntry: false }), undefined);
+});
+
+test('a packaged app keeps its pipe in the runtime folder, whatever OGONBLICK_TRIGGER says', { skip }, () => {
+  const trigger = require('../../src/trigger');
+  const victim = path.join(dir, 'precious');
+  fs.writeFileSync(victim, 'data');
+  process.env.OGONBLICK_TRIGGER = victim;
+  const pipe = trigger.listen(() => {});
+  try {
+    assert.equal(pipe.file, path.join(dir, 'ogonblick-hotkey'));
+    assert.equal(fs.readFileSync(victim, 'utf8'), 'data', 'the file the variable names is left alone');
+  } finally { pipe.close(); delete process.env.OGONBLICK_TRIGGER; }
 });

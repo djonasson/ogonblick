@@ -30,6 +30,11 @@
     "productName": "Ögonblick",
     "asar": false,
     "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "directories": {
       "output": "dist"
     },

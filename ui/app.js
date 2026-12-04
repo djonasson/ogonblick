@@ -364,7 +364,7 @@ async function renderBoard() {
   // right even if Ögonblick was not running when the cutoff passed.
   const cutoff = historyCutoff();
   const doneAt = (t) => t.done_at || t.updated_at;
-  const archived = (t) => t.status === 'done' && new Date(doneAt(t)).getTime() < cutoff;
+  const archived = (t) => t.status === 'done' && new Date(doneAt(t)).getTime() <= cutoff;   // "immediately": done this very millisecond counts
   const open = all.filter((t) => t.status === 'open').length;
   const history = all.filter(archived).length;
   const showHistory = boardView === 'history';
@@ -405,7 +405,7 @@ async function renderBoard() {
 }
 
 let boardView = 'active';   // 'active' (open + recently done) or 'history'
-// Tasks completed before this moment belong to History.
+// Tasks completed before (or at) this moment belong to History.
 function historyCutoff() {
   const rule = settings?.historyAfter ?? 'midnight';
   if (rule === 'never') return 0;

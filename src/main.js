@@ -124,7 +124,7 @@ function createWindow() {
   win = new BrowserWindow({
     show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   // The page is local and has the microphone and the task API: it must never be replaced by other
@@ -440,8 +440,12 @@ else {
     }
     // OGONBLICK_CLAUDE_BIN: the tests put a stand-in for the Claude Code CLI here.
     ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(testHooks.hook('OGONBLICK_CLAUDE_BIN') ? { bin: testHooks.hook('OGONBLICK_CLAUDE_BIN') } : {}) });
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
-    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+    // The microphone, for the overlay's own page only; no camera, screen or anything else.
+    const ownPage = (wc) => !!win && wc === win.webContents;
+    session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) =>
+      cb(ownPage(wc) && permission === 'media' && (details.mediaTypes || []).length > 0 && details.mediaTypes.every((t) => t === 'audio')));
+    session.defaultSession.setPermissionCheckHandler((wc, permission, _origin, details) =>
+      ownPage(wc) && permission === 'media' && (!details?.mediaType || details.mediaType === 'audio'));
     autostartOk = autostart.set(settings.autoStart); // re-applied on every start so the entry follows the app if it moves
     configureLocalStt();
     registerIpc();

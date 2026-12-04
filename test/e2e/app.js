@@ -13,7 +13,6 @@ const profile = process.env.E2E_PROFILE, phase = process.env.E2E_PHASE;
 const dataDir = path.join(profile, 'data');
 const claudeLog = path.join(profile, 'claude.log');
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
-app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 // Phase 'former' runs on the usual data folder, where run.js left what the app's former name would.
 if (phase !== 'former') app.setPath('userData', dataDir);
 process.env.OGONBLICK_NO_AUTOSTART = '1';
@@ -332,7 +331,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('"never" keeps completed tasks on the board', [await js(`!!__t.row('Was due long ago')`), await js(`$('history-count').textContent`)], [true, '']);
   await saveSettings({ historyAfter: '0' });
   await js(`__t.row('Date only, renamed').querySelector('input[type=checkbox]').click(); 0`);
-  check('"immediately" sends a completed task straight to History', await until(async () => !(await js(`!!__t.row('Date only, renamed')`)) && (await js(`$('history-count').textContent`)) === '2'));
+  check('"immediately" sends a completed task straight to History', await until(async () => !(await js(`!!__t.row('Date only, renamed')`)) && (await js(`$('history-count').textContent`)) === '2', 8000), await js(`[!!__t.row('Date only, renamed'), $('history-count').textContent, settings.historyAfter]`));
   await js(`toggleHistory(); 0`);
   await sleep(300);
   await js(`__t.row('Date only, renamed').querySelector('input[type=checkbox]').click(); 0`);
@@ -463,6 +462,11 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   check('the note goes away when the local model is no longer used', await until(() => js(`$('speech-note').hidden`)));
 
   section('dictation');
+  eq('the page runs sandboxed and may use the microphone, but not the camera',
+    [win.webContents.getLastWebPreferences().sandbox,
+      await js(`navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'ok'; }, (e) => e.name)`),
+      await js(`navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'ok'; }, (e) => e.name)`)],
+    [true, 'ok', 'NotAllowedError']);
   await js(`setMode('capture'); 0`);
   speech.text = 'uh call the dentist tomorrow, it is urgent';
   await js('startRecording().then(() => 0)');

@@ -15,7 +15,8 @@ const unlink = (file) => { try { fs.unlinkSync(file); } catch {} };
 // Calls onTrigger() for every write to the pipe. Returns { file, close }, or null where unavailable.
 function listen(onTrigger) {
   const dir = process.env.XDG_RUNTIME_DIR;
-  const file = process.env.OGONBLICK_TRIGGER || (dir && path.join(dir, 'ogonblick-hotkey'));
+  // The tests move the pipe; a packaged app never does (it removes whatever is at that path first).
+  const file = require('./test-hooks').hook('OGONBLICK_TRIGGER') || (dir && path.join(dir, 'ogonblick-hotkey'));
   if (process.platform !== 'linux' || !file) return null;
   // Shortcuts set up while the app was called Öjnablick write to the pipe of that name: it leads here.
   const former = path.join(path.dirname(file), `${formerName.NAME}-hotkey`);

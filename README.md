@@ -37,6 +37,11 @@ To remove it, use **Settings > Apps > Installed apps > Ögonblick > Uninstall**.
 1. Make the file executable and start it: `chmod +x Ogonblick.AppImage && ./Ogonblick.AppImage`.
 2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu, `libfuse2t64` from Ubuntu 24.04 on).
    Keep the file somewhere you can write to (not a system folder): an update replaces it in place.
+   Like other Electron AppImages it starts without Chromium's sandbox (an AppImage cannot carry the
+   privileged helper the sandbox needs, and Ubuntu 24.04 blocks the alternative unless an AppArmor
+   profile allows it). The page inside still has no access to Node or your files: it reaches the
+   app only through a short list of calls, and loads nothing from the internet. The Windows
+   version runs with the sandbox.
 3. On Wayland (the default on GNOME) an app cannot register a global shortcut, so bind it in the
    desktop's keyboard settings instead: add a custom shortcut for `Ctrl+Shift+Space` with this
    command, with the path of your AppImage:
