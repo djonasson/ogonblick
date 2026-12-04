@@ -5,7 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const ai = require('../../src/ai');
 
 const skip = process.platform === 'win32';   // the stand-in is started through its #! line
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-ai-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogonblick-ai-'));
 const logFile = path.join(dir, 'log');
 const log = () => fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 before(() => { process.env.FAKE_CLAUDE_LOG = logFile; ai.configure({ bin: path.join(__dirname, '..', 'fake-claude.js'), model: 'haiku', cwd: dir }); });

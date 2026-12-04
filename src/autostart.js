@@ -1,9 +1,10 @@
-// Start Öjnablick when the user logs in.
+// Start Ögonblick when the user logs in.
 // Windows and macOS: the OS login-items API. Linux: an XDG autostart entry.
 const { app } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const formerName = require('./former-name');
 
 // When run from source the executable is Electron itself, so it needs the app folder as argument.
 const launchArgs = () => (app.isPackaged ? [] : [app.getAppPath()]);
@@ -49,9 +50,11 @@ function trustedPath(file) {
 }
 
 function set(enabled) {
-  if (process.env.OJNABLICK_NO_AUTOSTART) return; // used by the test scripts
+  if (process.env.OGONBLICK_NO_AUTOSTART) return; // used by the test scripts
   if (process.platform === 'linux') {
-    const file = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'ojnablick.desktop');
+    const folder = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart');
+    const file = path.join(folder, 'ogonblick.desktop');
+    fs.rmSync(path.join(folder, `${formerName.NAME}.desktop`), { force: true });   // written under the app's former name
     // Inside an AppImage the running binary sits in a temporary mount under /tmp. That path is gone
     // after exit, and another local user could recreate it, so the entry must name the AppImage
     // file itself; a path another user could replace is never written.
@@ -60,7 +63,7 @@ function set(enabled) {
     if (!enabled || command.includes(null)) return fs.rmSync(file, { force: true });
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, [
-      '[Desktop Entry]', 'Type=Application', 'Name=Öjnablick',
+      '[Desktop Entry]', 'Type=Application', 'Name=Ögonblick',
       `Exec=${command.map(quote).join(' ')}`,
       'X-GNOME-Autostart-enabled=true', '',
     ].join('\n'));

@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, data) => fn(data));
 
-contextBridge.exposeInMainWorld('ojnablick', {
+contextBridge.exposeInMainWorld('ogonblick', {
   listTasks: call('tasks:list'),
   addTask: call('tasks:add'),
   updateTask: call('tasks:update'),

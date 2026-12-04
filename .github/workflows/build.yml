@@ -45,18 +45,18 @@ jobs:
           - name: windows-installer
             os: windows-latest
             script: dist:win
-            artifact: Ojnablick-windows
+            artifact: Ogonblick-windows
             files: |
-              dist/Ojnablick-Setup.exe
-              dist/Ojnablick-Setup.exe.blockmap
+              dist/Ogonblick-Setup.exe
+              dist/Ogonblick-Setup.exe.blockmap
               dist/latest.yml
           # Linux AppImage.
           - name: linux-installer
             os: ubuntu-latest
             script: dist:linux
-            artifact: Ojnablick-linux
+            artifact: Ogonblick-linux
             files: |
-              dist/Ojnablick.AppImage
+              dist/Ogonblick.AppImage
               dist/latest-linux.yml
     env:
       # electron-builder downloads the Electron build for the target platform itself.
@@ -88,6 +88,6 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dist/Ojnablick-Setup.exe dist/Ojnablick-Setup.exe.blockmap dist/latest.yml dist/Ojnablick.AppImage dist/latest-linux.yml --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+      - run: gh release create "$GITHUB_REF_NAME" dist/Ogonblick-Setup.exe dist/Ogonblick-Setup.exe.blockmap dist/latest.yml dist/Ogonblick.AppImage dist/latest-linux.yml --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

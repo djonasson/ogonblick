@@ -14,11 +14,12 @@ const dataDir = path.join(profile, 'data');
 const claudeLog = path.join(profile, 'claude.log');
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
-app.setPath('userData', dataDir);
-process.env.OJNABLICK_NO_AUTOSTART = '1';
-process.env.OJNABLICK_TRIGGER = path.join(profile, 'hotkey');
-process.env.OJNABLICK_MODEL_CACHE = path.join(profile, 'models');
-process.env.OJNABLICK_CLAUDE_BIN = path.join(__dirname, '..', 'fake-claude.js');
+// Phase 'former' runs on the usual data folder, where run.js left what the app's former name would.
+if (phase !== 'former') app.setPath('userData', dataDir);
+process.env.OGONBLICK_NO_AUTOSTART = '1';
+process.env.OGONBLICK_TRIGGER = path.join(profile, 'hotkey');
+process.env.OGONBLICK_MODEL_CACHE = path.join(profile, 'models');
+process.env.OGONBLICK_CLAUDE_BIN = path.join(__dirname, '..', 'fake-claude.js');
 process.env.FAKE_CLAUDE_LOG = claudeLog;
 
 // ---- what the app would show or grab, captured ----
@@ -48,8 +49,8 @@ const server = http.createServer((req, res) => {
     update.requests.push(name);
     const sha512 = crypto.createHash('sha512').update(update.file).digest('base64');
     const body = !update.offered ? null
-      : name === 'latest-linux.yml' ? `version: ${update.version}\nfiles:\n  - url: Ojnablick.AppImage\n    sha512: ${sha512}\n    size: ${update.file.length}\npath: Ojnablick.AppImage\nsha512: ${sha512}\nreleaseDate: '2026-01-01T00:00:00.000Z'\n`
-      : name === 'Ojnablick.AppImage' ? update.file : null;
+      : name === 'latest-linux.yml' ? `version: ${update.version}\nfiles:\n  - url: Ogonblick.AppImage\n    sha512: ${sha512}\n    size: ${update.file.length}\npath: Ogonblick.AppImage\nsha512: ${sha512}\nreleaseDate: '2026-01-01T00:00:00.000Z'\n`
+      : name === 'Ogonblick.AppImage' ? update.file : null;
     res.writeHead(body ? 200 : 404);
     return res.end(body || '');
   }
@@ -89,13 +90,13 @@ const dayIso = (offset) => {
 
 // Updates are checked on Linux, where the app replaces a single file (here a stand-in for it in
 // the profile). The server has to be up before the app starts: it looks for an update at once.
-const appImage = path.join(profile, 'Ojnablick.AppImage');
+const appImage = path.join(profile, 'Ogonblick.AppImage');
 let db;
 server.listen(0, '127.0.0.1', () => {
 if (process.platform === 'linux') {
   if (!fs.existsSync(appImage)) fs.writeFileSync(appImage, 'the installed version');
-  fs.writeFileSync(path.join(profile, 'update.yml'), `provider: generic\nurl: http://127.0.0.1:${server.address().port}/updates\nupdaterCacheDirName: ojnablick-e2e-updater\n`);
-  Object.assign(process.env, { APPIMAGE: appImage, XDG_CACHE_HOME: path.join(profile, 'cache'), OJNABLICK_UPDATE_CONFIG: path.join(profile, 'update.yml') });
+  fs.writeFileSync(path.join(profile, 'update.yml'), `provider: generic\nurl: http://127.0.0.1:${server.address().port}/updates\nupdaterCacheDirName: ogonblick-e2e-updater\n`);
+  Object.assign(process.env, { APPIMAGE: appImage, XDG_CACHE_HOME: path.join(profile, 'cache'), OGONBLICK_UPDATE_CONFIG: path.join(profile, 'update.yml') });
   require('electron-updater').autoUpdater.logger = null;   // it narrates every step on the console
 }
 
@@ -117,12 +118,12 @@ app.whenReady().then(async () => {
       rows: () => [...document.querySelectorAll('.task .title')].map((t) => t.value),
       groups: () => [...document.querySelectorAll('.group h2')].map((h) => h.textContent.replace(/ · \\d+$/, '')),
     }; 0`);
-    const ctx = { win, js, tasks: () => js('window.ojnablick.listTasks()'), settings: () => js('window.ojnablick.getSettings()'),
-      task: async (title) => (await js('window.ojnablick.listTasks()')).find((t) => t.title === title),
+    const ctx = { win, js, tasks: () => js('window.ogonblick.listTasks()'), settings: () => js('window.ogonblick.getSettings()'),
+      task: async (title) => (await js('window.ogonblick.listTasks()')).find((t) => t.title === title),
       open: async (item = 0) => { seen.tray[item].click(); await until(() => win.isVisible()); await sleep(150); },
-      hide: async () => { await js('window.ojnablick.hide()'); await until(() => !win.isVisible()); },
+      hide: async () => { await js('window.ogonblick.hide()'); await until(() => !win.isVisible()); },
       speechUrl: `http://127.0.0.1:${server.address().port}/v1` };
-    await (phase === '1' ? firstRun(ctx) : afterRestart(ctx));
+    await (phase === '1' ? firstRun(ctx) : phase === '2' ? afterRestart(ctx) : formerNameData(ctx));
   } catch (e) { check('the test run itself', false, e.stack); }
   console.log(`end-to-end phase ${phase}: ${checks - failures.length} of ${checks} checks passed`);
   server.close();
@@ -133,7 +134,7 @@ app.whenReady().then(async () => {
 
 // =====================================================================================
 async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl }) {
-  const saveSettings = (patch) => js(`window.ojnablick.getSettings().then((s) => window.ojnablick.saveSettings({ ...s, stt: { ...s.stt }, ...${JSON.stringify(patch)} })).then((r) => { settings = r; setLanguage(r.language); return r; })`);
+  const saveSettings = (patch) => js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt }, ...${JSON.stringify(patch)} })).then((r) => { settings = r; setLanguage(r.language); return r; })`);
   const submitSettings = async () => { await js('form.requestSubmit(); 0'); return until(() => js(`$('settings').hidden`)); };
   const submitCapture = async (text, extra = '') => {
     await js(`input.value = ${JSON.stringify(text)}; ${extra}; $('capture-form').requestSubmit(); 0`);
@@ -157,10 +158,10 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   if (process.platform !== 'win32') eq('the settings file is readable by its owner only', fs.statSync(path.join(dataDir, 'settings.json')).mode & 0o777, 0o600);
 
   section('tray, opening and closing');
-  eq('tray menu', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Öjnablick']);
+  eq('tray menu', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Ögonblick']);
   await open(0);
   eq('"New task" opens the capture form', [win.isVisible(), await js('mode()'), await js('document.activeElement.id')], [true, 'capture', 'task-input']);
-  eq('the name is shown above the input', await js(`(() => { const l = $('logo').getBoundingClientRect(), i = input.getBoundingClientRect(); return [l.height >= 20, l.width > 150, l.bottom <= i.top, $('logo').getAttribute('aria-label')]; })()`), [true, true, true, 'Öjnablick']);
+  eq('the name is shown above the input', await js(`(() => { const l = $('logo').getBoundingClientRect(), i = input.getBoundingClientRect(); return [l.height >= 20, l.width > 150, l.bottom <= i.top, $('logo').getAttribute('aria-label')]; })()`), [true, true, true, 'Ögonblick']);
   const size = await js('[innerWidth, innerHeight]'), bounds = win.getBounds();
   eq('the overlay window is exactly as large as the page it shows', [bounds.width, bounds.height], size);
   check('the hint names the shortcut', (await js(`$('hint').textContent`)).includes('Ctrl+Shift+Space'));
@@ -209,10 +210,10 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await sleep(700);
   const printer = await task('CLAUDE-ERROR fix the printer');
   eq('when Claude fails the task is kept as typed, unsorted', [printer.priority, printer.due], [0, null]);
-  await js(`window.ojnablick.addTask({ title: 'uh I should like renew the domain someday', rewriteTitle: true }).then(() => 0)`);
+  await js(`window.ogonblick.addTask({ title: 'uh I should like renew the domain someday', rewriteTitle: true }).then(() => 0)`);
   const domain = await until(() => task('I should renew the domain someday'));
   eq('raw dictation saved early is condensed afterwards, keeping what was said', [domain.priority, domain.raw_text], [4, 'uh I should like renew the domain someday']);
-  eq('a task without a title is refused', await js(`window.ojnablick.addTask({ title: '  ' })`), null);
+  eq('a task without a title is refused', await js(`window.ogonblick.addTask({ title: '  ' })`), null);
   const startLine = fs.readFileSync(claudeLog, 'utf8').split('\n').map((l) => JSON.parse(l || '{}')).find((e) => e.args);
   eq('Claude runs without tools, with the chosen model', [startLine.args[startLine.args.indexOf('--tools') + 1], startLine.args[startLine.args.indexOf('--model') + 1]], ['', 'haiku']);
 
@@ -254,7 +255,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('"Plan" adds steps below the existing notes', planned.notes, 'My own note\n- First step\n- Second step\n- Third step');
   await sleep(200);
 
-  await js(`window.ojnablick.addTask({ title: 'Was due long ago', due: '2020-01-01', priority: 3 }).then(() => 0)`);
+  await js(`window.ogonblick.addTask({ title: 'Was due long ago', due: '2020-01-01', priority: 3 }).then(() => 0)`);
   await sleep(300);
   eq('an overdue deadline is marked', await js(`[!!__t.row('Was due long ago').querySelector('.due.overdue'), !!__t.row('Date only, renamed').querySelector('.due.overdue')]`), [true, false]);
   await js(`__t.row('Was due long ago').querySelector('input[type=checkbox]').click(); 0`);
@@ -272,23 +273,23 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   check('the second click deletes the task', await until(async () => !(await task('Time only'))));
 
   section('export');
-  await js(`window.ojnablick.addTask({ title: '=HYPERLINK("http://x")', priority: 3, due: '2033-03-03' }).then(() => 0)`);
+  await js(`window.ogonblick.addTask({ title: '=HYPERLINK("http://x")', priority: 3, due: '2033-03-03' }).then(() => 0)`);
   await js(`__t.change($('export'), 'clipboard'); 0`);
   check('copy as Markdown checklist', await until(() => seen.clipboard?.startsWith('# Tasks\n\n## Urgent\n- [ ] ' + contract)), seen.clipboard);
   eq('the export menu resets after use', await js(`$('export').value`), '');
   const exported = (name) => path.join(profile, name);
   dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: exported(o.defaultPath) });
-  eq('export to a file reports where it went', await js(`window.ojnablick.exportTasks('csv')`), { ok: true, file: exported('tasks.csv') });
+  eq('export to a file reports where it went', await js(`window.ogonblick.exportTasks('csv')`), { ok: true, file: exported('tasks.csv') });
   const csv = fs.readFileSync(exported('tasks.csv'), 'utf8');
   check('CSV export has a header and one line per task', csv.startsWith('\uFEFFid,title,priority,due,status,notes,created_at,done_at\r\n') && csv.split('\r\n').length === 1 + (await tasks()).length);
   check('CSV export defuses formulas', csv.includes(`"'=HYPERLINK(""http://x"")"`));
-  await js(`window.ojnablick.exportTasks('json')`);
+  await js(`window.ogonblick.exportTasks('json')`);
   eq('JSON export holds every task', JSON.parse(fs.readFileSync(exported('tasks.json'), 'utf8')).map((t) => t.id).sort(), (await tasks()).map((t) => t.id).sort());
-  await js(`window.ojnablick.exportTasks('md')`);
+  await js(`window.ogonblick.exportTasks('md')`);
   check('Markdown export to a file', fs.readFileSync(exported('tasks.md'), 'utf8').includes('(due 2033-03-03)'));
   dialog.showSaveDialog = async () => ({ canceled: true });
   fs.rmSync(exported('tasks.csv'));
-  eq('cancelling the save dialog exports nothing', [await js(`window.ojnablick.exportTasks('csv')`), fs.existsSync(exported('tasks.csv'))], [{ ok: false }, false]);
+  eq('cancelling the save dialog exports nothing', [await js(`window.ogonblick.exportTasks('csv')`), fs.existsSync(exported('tasks.csv'))], [{ ok: false }, false]);
 
   section('history');
   await js(`__t.row('Was due long ago').querySelector('input[type=checkbox]').click(); 0`);
@@ -343,7 +344,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await js(`form.language.value = 'it'; 0`);
   check('saving closes Settings', await submitSettings());
   eq('the interface switches to Italian', await js(`[document.documentElement.lang, input.placeholder, $('hint').textContent.slice(0, 12)]`), ['it', 'Cosa c’è da fare?', 'Tieni premut']);
-  eq('so does the tray menu', seen.tray.map((i) => i.label || i.type), ['Nuova attività', 'Elenco attività', 'separator', 'Esci da Öjnablick']);
+  eq('so does the tray menu', seen.tray.map((i) => i.label || i.type), ['Nuova attività', 'Elenco attività', 'separator', 'Esci da Ögonblick']);
   eq('the language is stored', (await settings()).language, 'it');
   await saveSettings({ language: 'en' });
 
@@ -394,7 +395,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('Settings stays open, and the previous shortcut keeps working', [await js(`$('settings').hidden`), (await settings()).hotkey, hotkey.accelerator, await js('form.hotkey.value')], [false, 'Ctrl+Alt+J', 'Ctrl+Alt+J', 'Ctrl+Alt+J']);
   await js(`$('settings-cancel').click(); 0`);
   fs.rmSync(claudeLog);
-  await js(`window.ojnablick.addTask({ title: 'Model check' }).then(() => 0)`);
+  await js(`window.ogonblick.addTask({ title: 'Model check' }).then(() => 0)`);
   check('the chosen Claude model is used', await until(() => fs.readFileSync(claudeLog, 'utf8').includes('"--model","sonnet"')));
 
   await js('openSettings().then(() => 0)');
@@ -407,15 +408,15 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
 
   section('speech service');
   speech.text = '  hello from the service ';
-  eq('audio is transcribed by the configured service', await js(`window.ojnablick.transcribe(new Uint8Array([1, 2, 3]).buffer)`), 'hello from the service');
+  eq('audio is transcribed by the configured service', await js(`window.ogonblick.transcribe(new Uint8Array([1, 2, 3]).buffer)`), 'hello from the service');
   eq('with the key, model and language', [speech.requests.at(-1).url, speech.requests.at(-1).auth, speech.requests.at(-1).model, speech.requests.at(-1).language], ['/v1/audio/transcriptions', 'Bearer test-key-123', 'test-model', 'en']);
   speech.status = 500;
-  eq('an outage is reported', await js(`window.ojnablick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /Speech service 500/.test(e.message))`), true);
+  eq('an outage is reported', await js(`window.ogonblick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /Speech service 500/.test(e.message))`), true);
   speech.status = 200;
   const moved = await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl + '/elsewhere', model: 'test-model', localModel: 'fast', apiKey: '' } });
   eq('a key is dropped when the service address changes', moved.stt.hasKey, false);
   const before = speech.requests.length;
-  eq('and nothing is sent without a key', [await js(`window.ojnablick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /NO_KEY/.test(e.message))`), speech.requests.length], [true, before]);
+  eq('and nothing is sent without a key', [await js(`window.ogonblick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /NO_KEY/.test(e.message))`), speech.requests.length], [true, before]);
   await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
   eq('saving again without retyping keeps the key', (await saveSettings({})).stt.hasKey, true);
 
@@ -425,7 +426,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   const system = path.join(profile, 'system');
   fs.mkdirSync(path.join(system, 'var', 'run'), { recursive: true });
   fs.writeFileSync(path.join(system, 'var', 'run', 'reboot-required'), '');
-  Object.assign(process.env, { OJNABLICK_VULKAN_DEVICES: JSON.stringify([{ name: 'llvmpipe', type: 4 }]), OJNABLICK_SYSTEM_ROOT: system, OJNABLICK_MODELS_OFFLINE: '1' });
+  Object.assign(process.env, { OGONBLICK_VULKAN_DEVICES: JSON.stringify([{ name: 'llvmpipe', type: 4 }]), OGONBLICK_SYSTEM_ROOT: system, OGONBLICK_MODELS_OFFLINE: '1' });
   await saveSettings({ stt: { preset: 'local', localModel: 'accurate' } });
   await open(0);
   const note = `[$('speech-note').hidden, $('speech-note').textContent]`;
@@ -438,7 +439,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await open(0);
   check('without a known cause it only says there is no working graphics card', await until(async () => isDeepStrictEqual(await js(note), [false, await js(`tr('stt.noGpu')`)])), await js(note));
   await hide();
-  for (const name of ['OJNABLICK_VULKAN_DEVICES', 'OJNABLICK_SYSTEM_ROOT', 'OJNABLICK_MODELS_OFFLINE']) delete process.env[name];
+  for (const name of ['OGONBLICK_VULKAN_DEVICES', 'OGONBLICK_SYSTEM_ROOT', 'OGONBLICK_MODELS_OFFLINE']) delete process.env[name];
   await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
   check('the note goes away when the local model is no longer used', await until(() => js(`$('speech-note').hidden`)));
 
@@ -493,7 +494,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   }
   if (process.platform === 'linux') {
     // Bound in the desktop settings: every repeat of the held keys writes to the pipe.
-    const press = () => fs.writeFileSync(process.env.OJNABLICK_TRIGGER, '1');
+    const press = () => fs.writeFileSync(process.env.OGONBLICK_TRIGGER, '1');
     seen.sent.length = 0;
     press();
     check('a desktop shortcut opens the capture form', await until(() => win.isVisible()));
@@ -523,10 +524,10 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('a folder sent with the other settings is ignored', (await saveSettings({ dbDir: picked })).dbDir, '');
   let asked = null;
   dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
-  eq('cancelling the folder picker changes nothing', (await js('window.ojnablick.chooseDbDir({})')).changed, false);
+  eq('cancelling the folder picker changes nothing', (await js('window.ogonblick.chooseDbDir({})')).changed, false);
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
   dialog.showMessageBox = async (_w, o) => { asked = o; return { response: 1 }; };
-  eq('declining the confirmation changes nothing', [(await js('window.ojnablick.chooseDbDir({})')).changed, asked.message, fs.existsSync(path.join(picked, 'tasks.db'))], [false, 'Move the database to this folder?', false]);
+  eq('declining the confirmation changes nothing', [(await js('window.ogonblick.chooseDbDir({})')).changed, asked.message, fs.existsSync(path.join(picked, 'tasks.db'))], [false, 'Move the database to this folder?', false]);
   dialog.showMessageBox = async (_w, o) => { asked = o; return { response: 0 }; };
   await js(`openSettings().then(() => { showTab('general'); form.dbDir.click(); })`);
   check('picking a folder in Settings moves the database there', await until(() => js(`$('settings-msg').textContent === tr('set.dbUpdated')`)));
@@ -535,7 +536,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   eq('the database is a single file', fs.readdirSync(picked), ['tasks.db']);
   db.close(); db.open(path.join(existing, 'tasks.db')); db.add({ title: 'Already in that folder' }); db.close(); db.open(path.join(picked, 'tasks.db'));
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [existing] });
-  const used = await js('window.ojnablick.chooseDbDir({})');
+  const used = await js('window.ogonblick.chooseDbDir({})');
   eq('a folder that already has a database is used as it is, after asking', [used.changed, asked.message, (await tasks()).map((t) => t.title)], [true, 'Use the database already in this folder?', ['Already in that folder']]);
   await js(`$('db-default').click(); 0`);
   check('"Default" goes back to the app data folder', await until(async () => (await settings()).dbDir === '' && (await tasks()).length === count));
@@ -558,8 +559,8 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   update.offered = true;
   await autoUpdater.checkForUpdates();   // the app itself checks again every few hours
   check('a newer release is downloaded and the tray menu offers to restart', await until(() => seen.tray[0].label === 'Restart to update to 999.0.0', 15000), seen.tray.map((i) => i.label || i.type));
-  eq('the rest of the menu is still there', seen.tray.slice(1).map((i) => i.label || i.type), ['separator', 'New task', 'Task list', 'separator', 'Quit Öjnablick']);
-  check('the download was checked against the release and is waiting', update.requests.includes('Ojnablick.AppImage') && fs.readFileSync(appImage, 'utf8') === 'the installed version');
+  eq('the rest of the menu is still there', seen.tray.slice(1).map((i) => i.label || i.type), ['separator', 'New task', 'Task list', 'separator', 'Quit Ögonblick']);
+  check('the download was checked against the release and is waiting', update.requests.includes('Ogonblick.AppImage') && fs.readFileSync(appImage, 'utf8') === 'the installed version');
   const restarts = [];
   autoUpdater.quitAndInstall = (...args) => restarts.push(args);
   seen.tray[0].click();
@@ -583,7 +584,7 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
     section('update installed on quit');
     check('the downloaded version replaced the installed one when the app quit', fs.readFileSync(appImage).equals(update.file));
     eq('it was started once to finish installing, and told to exit', fs.readFileSync(path.join(profile, 'installed'), 'utf8'), 'started exit=true\n');
-    eq('the tray menu no longer offers an update', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Öjnablick']);
+    eq('the tray menu no longer offers an update', seen.tray.map((i) => i.label || i.type), ['New task', 'Task list', 'separator', 'Quit Ögonblick']);
   }
 
   section('database folder unavailable');
@@ -594,7 +595,7 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
   await js('openSettings().then(() => 0)');
   eq('Settings warns where the tasks are stored for now', await js(`[$('db-path').classList.contains('warn'), $('db-path').textContent.includes(${JSON.stringify(path.join(dataDir, 'tasks.db'))})]`), [true, true]);
   await js(`$('settings-cancel').click(); 0`);
-  await js(`window.ojnablick.addTask({ title: 'Created while the folder was away', priority: 2 }).then(() => 0)`);
+  await js(`window.ogonblick.addTask({ title: 'Created while the folder was away', priority: 2 }).then(() => 0)`);
   await hide();
   fs.rmSync(path.join(process.env.E2E_PROFILE, 'blocked'));
   fs.mkdirSync(path.join(process.env.E2E_PROFILE, 'blocked'));
@@ -605,4 +606,13 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
   check('the board shows them', await until(() => js(`__t.rows().includes('Created while the folder was away')`)));
   check('nothing else was reported', seen.errors.length === 1, seen.errors);
   void task; void win;
+}
+
+// =====================================================================================
+// Started as Ögonblick for the first time, on a computer where it ran as Öjnablick before.
+async function formerNameData({ settings }) {
+  section('data from the former name');
+  const config = process.env.XDG_CONFIG_HOME;
+  eq('the data folder is moved to the new name, models and all', [fs.existsSync(path.join(config, 'ojnablick')), fs.existsSync(path.join(app.getPath('userData'), 'models', 'kept')), path.dirname(app.getPath('userData'))], [false, true, config]);
+  eq('and its settings are used', (await settings()).accent, '#123456');
 }

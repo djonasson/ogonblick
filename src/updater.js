@@ -10,8 +10,8 @@ let readyVersion = null;
 
 // onReady(version) is called once an update is downloaded and waiting.
 function start(onReady) {
-  // OJNABLICK_UPDATE_CONFIG: the tests put a file here that names a stand-in for the release feed.
-  const config = process.env.OJNABLICK_UPDATE_CONFIG;
+  // OGONBLICK_UPDATE_CONFIG: the tests put a file here that names a stand-in for the release feed.
+  const config = process.env.OGONBLICK_UPDATE_CONFIG;
   const installed = app.isPackaged && (process.platform === 'win32' || !!process.env.APPIMAGE);
   if (!config && !installed) return;
   updater = require('electron-updater').autoUpdater;

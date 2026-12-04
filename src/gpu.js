@@ -5,7 +5,7 @@
 // software device (llvmpipe), which does "GPU" work on the processor. The large model then loads
 // without any error and keeps every core busy for minutes per dictation, so asking Vulkan first is
 // the only way to notice. Each speech process asks again: once the driver works, the graphics card
-// is used again with no restart of Öjnablick.
+// is used again with no restart of Ögonblick.
 //
 // The usual reason on Linux: the graphics driver was updated while the computer kept running.
 // Programs that were already running keep the old driver and work. Every program started since
@@ -17,9 +17,9 @@ const path = require('path');
 const CPU = 4;   // VkPhysicalDeviceType: 0 other, 1 integrated, 2 discrete, 3 virtual, 4 cpu
 
 // The Vulkan devices this process can use, as [{ name, type }], or null when that cannot be
-// found out (no Vulkan on the system). OJNABLICK_VULKAN_DEVICES: the tests put a stand-in list here.
+// found out (no Vulkan on the system). OGONBLICK_VULKAN_DEVICES: the tests put a stand-in list here.
 function vulkanDevices() {
-  if (process.env.OJNABLICK_VULKAN_DEVICES) return JSON.parse(process.env.OJNABLICK_VULKAN_DEVICES);
+  if (process.env.OGONBLICK_VULKAN_DEVICES) return JSON.parse(process.env.OGONBLICK_VULKAN_DEVICES);
   let koffi, lib;
   try { koffi = require('koffi'); lib = koffi.load('libvulkan.so.1'); } catch { return null; }
   const Info = koffi.struct('VkInstanceCreateInfo', {
@@ -68,7 +68,7 @@ function nvidiaMismatch(root) {
 // { usable, reboot, devices }: usable is false only when Vulkan is there but offers nothing except
 // software devices; reboot says a restart of the computer is waiting and will probably fix that.
 // root: where the system's files are looked for (the tests use a folder of their own).
-function check({ platform = process.platform, devices, root = process.env.OJNABLICK_SYSTEM_ROOT || '/' } = {}) {
+function check({ platform = process.platform, devices, root = process.env.OGONBLICK_SYSTEM_ROOT || '/' } = {}) {
   if (platform !== 'linux') return { usable: true, reboot: false, devices: null };   // a missing card makes loading fail there
   if (devices === undefined) { try { devices = vulkanDevices(); } catch { devices = null; } }
   if (!devices || devices.some((d) => d.type !== CPU)) return { usable: true, reboot: false, devices };

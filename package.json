@@ -1,5 +1,5 @@
 {
-  "name": "ojnablick",
+  "name": "ogonblick",
   "version": "0.1.4",
   "description": "Hold a hotkey, say it, it is a task.",
   "author": "Daniel Jonasson",
@@ -27,7 +27,7 @@
   },
   "build": {
     "appId": "io.github.djonasson.ojnablick",
-    "productName": "Öjnablick",
+    "productName": "Ögonblick",
     "asar": false,
     "npmRebuild": false,
     "directories": {
@@ -37,7 +37,7 @@
       {
         "provider": "github",
         "owner": "djonasson",
-        "repo": "ojnablick"
+        "repo": "ogonblick"
       }
     ],
     "win": {
@@ -57,7 +57,7 @@
       ]
     },
     "nsis": {
-      "artifactName": "Ojnablick-Setup.exe",
+      "artifactName": "Ogonblick-Setup.exe",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true
@@ -80,7 +80,7 @@
       ]
     },
     "appImage": {
-      "artifactName": "Ojnablick.AppImage"
+      "artifactName": "Ogonblick.AppImage"
     }
   }
 }

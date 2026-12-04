@@ -1,4 +1,4 @@
-const api = window.ojnablick;
+const api = window.ogonblick;
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -300,7 +300,7 @@ async function renderBoard() {
   const tasks = q ? all.filter((t) => (t.title + ' ' + t.notes).toLowerCase().includes(q)) : all;
   // Done tasks leave the board for History once they are older than the configured cutoff.
   // This is worked out from each task's completion time whenever the list is drawn, so it is
-  // right even if Öjnablick was not running when the cutoff passed.
+  // right even if Ögonblick was not running when the cutoff passed.
   const cutoff = historyCutoff();
   const archived = (t) => t.status === 'done' && new Date(t.done_at || t.updated_at).getTime() < cutoff;
   const open = all.filter((t) => t.status === 'open').length;

@@ -19,7 +19,7 @@ let profile;
 
 // Runs both starts of the app. Returns 'passed', 'failed', or 'crashed' when Electron itself died.
 function run(flags) {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-e2e-'));
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ogonblick-e2e-'));
   const env = {
     ...process.env,
     E2E_PROFILE: profile,
@@ -34,6 +34,16 @@ function run(flags) {
       if (r.status === 0) continue;
       console.log(`end-to-end phase ${phase}: ${r.error ? r.error.message : r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status}`);
       return r.signal && !r.error ? 'crashed' : 'failed';
+    }
+    // Linux: the first start after the rename, with the data the app left under its former name in
+    // the usual data folder (here a folder of the test's own, through XDG_CONFIG_HOME).
+    if (process.platform === 'linux') {
+      const config = path.join(profile, 'xdg'), former = path.join(config, 'ojnablick');
+      fs.mkdirSync(path.join(former, 'models'), { recursive: true });
+      fs.writeFileSync(path.join(former, 'settings.json'), JSON.stringify({ accent: '#123456', language: 'en', autoStart: false }));
+      fs.writeFileSync(path.join(former, 'models', 'kept'), '');
+      const r = spawnSync(electron, [...flags, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: 'former', XDG_CONFIG_HOME: config }, stdio: 'inherit', timeout: 120000 });
+      if (r.status !== 0) { console.log(`end-to-end phase former: ${r.error ? r.error.message : r.signal ? 'ended by ' + r.signal : 'exit code ' + r.status}`); return r.signal && !r.error ? 'crashed' : 'failed'; }
     }
     // An update installed on quit starts the new version once with this set: it must exit at once.
     const r = spawnSync(electron, [...flags, path.join(__dirname, 'app.js')], { env: { ...env, E2E_PHASE: 'exit', APPIMAGE_EXIT_AFTER_INSTALL: 'true' }, stdio: 'inherit', timeout: 60000 });

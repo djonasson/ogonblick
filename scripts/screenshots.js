@@ -9,10 +9,10 @@ const sharp = require('sharp');
 
 const W = 1600, H = 900;
 const outDir = path.join(__dirname, '..', 'docs', 'screenshots');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-shots-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ogonblick-shots-'));
 app.setPath('userData', profile);
-process.env.OJNABLICK_NO_AUTOSTART = '1';
-process.env.OJNABLICK_TRIGGER = path.join(profile, 'hotkey');   // not the pipe of the app the user is running
+process.env.OGONBLICK_NO_AUTOSTART = '1';
+process.env.OGONBLICK_TRIGGER = path.join(profile, 'hotkey');   // not the pipe of the app the user is running
 require('electron').dialog.showErrorBox = () => {};
 require('../src/main.js');
 const db = require('../src/db');

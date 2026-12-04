@@ -1,9 +1,9 @@
-# Öjnablick
+# Ögonblick
 
 - **README screenshots follow the UI.** Whenever a change alters how the app looks (anything in `ui/`,
   or behaviour visible in the capture form, task list, History or Settings), regenerate the
   screenshots with `npm run screenshots` and commit `docs/screenshots/*.png` with that change.
-  Stop the running Öjnablick first: the script needs the global shortcut.
+  Stop the running Ögonblick first: the script needs the global shortcut.
 - **Tests cover every feature and run before each push** (`.githooks/pre-push` runs `npm test`:
   unit tests in `test/unit/`, then `test/e2e/` drives the real app with a stand-in Claude CLI,
   speech service and microphone). A change in behaviour comes with its test: a new or changed

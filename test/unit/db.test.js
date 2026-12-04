@@ -4,7 +4,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const db = require('../../src/db');
 
 let dir;
-beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-db-')); db.open(path.join(dir, 'tasks.db')); });
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogonblick-db-')); db.open(path.join(dir, 'tasks.db')); });
 afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 test('a new task gets defaults, and what was said is kept', () => {

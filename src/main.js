@@ -12,6 +12,7 @@ const updater = require('./updater');
 const trigger = require('./trigger');
 const i18n = require('./i18n');
 const exporter = require('./export');
+const formerName = require('./former-name');
 const { tr } = i18n;
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
@@ -87,7 +88,7 @@ function publicSettings() {
 function configureLocalStt() {
   if (settings.stt.preset !== 'local') return localStt.stop();
   localStt.configure({
-    quality: settings.stt.localModel, cacheDir: process.env.OJNABLICK_MODEL_CACHE || path.join(app.getPath('userData'), 'models'),
+    quality: settings.stt.localModel, cacheDir: process.env.OGONBLICK_MODEL_CACHE || path.join(app.getPath('userData'), 'models'),
     onProgress: (pct) => win?.webContents.send('stt:progress', pct),
     // reason: 'error', 'no-gpu', 'reboot' (the graphics card works again after a restart), or null
     // when a new speech process starts or the old one stops: nothing is known to stand in then.
@@ -103,7 +104,7 @@ const defaultDbFile = () => path.join(app.getPath('userData'), 'tasks.db');
 const dbFile = () => (settings.dbDir ? path.join(settings.dbDir, 'tasks.db') : defaultDbFile());
 
 // When the configured folder cannot be opened at startup (a synced or network folder that is not
-// there yet), Öjnablick works on the default database and remembers since when. As soon as the folder
+// there yet), Ögonblick works on the default database and remembers since when. As soon as the folder
 // is back, the tasks created meanwhile are moved into the configured database.
 let dbFallbackSince = null;
 const currentDbFile = () => (dbFallbackSince ? defaultDbFile() : dbFile());
@@ -408,6 +409,12 @@ function moveDatabase(dir) {
 // ---------- lifecycle ----------
 // An update installed while quitting starts the new AppImage once with this set, only to let it
 // register itself with the desktop: there is nothing to do, and the old instance waits for the exit.
+// Before the profile is locked or read: bring along the data of the app's former name. Only for the
+// usual data folder; the tests and scripts choose a throwaway one and must never touch the real one.
+if (!process.env.APPIMAGE_EXIT_AFTER_INSTALL && path.dirname(app.getPath('userData')) === app.getPath('appData')) {
+  const dataDir = formerName.dataFolder(app.getPath('userData'));
+  if (dataDir !== app.getPath('userData')) app.setPath('userData', dataDir);
+}
 if (process.env.APPIMAGE_EXIT_AFTER_INSTALL) app.exit(0);
 else if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -422,12 +429,12 @@ else {
     loadSettings();
     dropPlainKey();
     try { openDatabase(); } catch (e) {
-      dialog.showErrorBox('Öjnablick', tr('db.openFailed', { dir: settings.dbDir, error: e.message }));
+      dialog.showErrorBox('Ögonblick', tr('db.openFailed', { dir: settings.dbDir, error: e.message }));
       db.open(defaultDbFile());
       dbFallbackSince = new Date().toISOString();
     }
-    // OJNABLICK_CLAUDE_BIN: the tests put a stand-in for the Claude Code CLI here.
-    ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(process.env.OJNABLICK_CLAUDE_BIN ? { bin: process.env.OJNABLICK_CLAUDE_BIN } : {}) });
+    // OGONBLICK_CLAUDE_BIN: the tests put a stand-in for the Claude Code CLI here.
+    ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(process.env.OGONBLICK_CLAUDE_BIN ? { bin: process.env.OGONBLICK_CLAUDE_BIN } : {}) });
     session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     autostart.set(settings.autoStart); // re-applied on every start so the entry follows the app if it moves
@@ -438,7 +445,7 @@ else {
     shortcutPipe = trigger.listen(onDesktopShortcut);
     updater.start(labelTray);
     if (!registerHotkey()) {
-      dialog.showErrorBox('Öjnablick', tr('hotkey.taken', { hotkey: settings.hotkey }));
+      dialog.showErrorBox('Ögonblick', tr('hotkey.taken', { hotkey: settings.hotkey }));
     }
   });
   app.on('window-all-closed', () => {});

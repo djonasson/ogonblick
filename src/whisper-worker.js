@@ -13,7 +13,7 @@ async function load(spec, fallback, cacheDir) {
   loading = (async () => {
     const { pipeline, env } = await import('@huggingface/transformers');
     env.cacheDir = cacheDir;
-    if (process.env.OJNABLICK_MODELS_OFFLINE) env.allowRemoteModels = false;   // the tests never download a model
+    if (process.env.OGONBLICK_MODELS_OFFLINE) env.allowRemoteModels = false;   // the tests never download a model
     const files = new Map(); // file -> [loaded, total]
     let lastPct = 0;
     const open = (s) => pipeline('automatic-speech-recognition', s.model, {

@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
     localStt.configure({
       quality: process.argv[3] || 'fast',
       onFallback: (why) => console.log('FELL BACK to the fast model:', why),
-      cacheDir: process.argv[4] || path.join(os.tmpdir(), 'ojnablick-models'),
+      cacheDir: process.argv[4] || path.join(os.tmpdir(), 'ogonblick-models'),
       onProgress: (pct) => { if (pct % 25 === 0) console.log(`download ${pct}%`); },
     });
     let t = Date.now();

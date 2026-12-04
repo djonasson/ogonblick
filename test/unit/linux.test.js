@@ -12,18 +12,18 @@ const realLoad = Module._load;
 beforeEach(() => {
   if (skip) return;
   fs.mkdirSync(home, { recursive: true });
-  dir = fs.mkdtempSync(path.join(home, 'ojnablick-test-'));
+  dir = fs.mkdtempSync(path.join(home, 'ogonblick-test-'));
   config = path.join(dir, 'config');
   electron = { app: { isPackaged: true, getAppPath: () => path.join(dir, 'app') } };
   Module._load = function (request, ...rest) { return request === 'electron' ? electron : realLoad.call(this, request, ...rest); };
   process.env.XDG_CONFIG_HOME = config;
   delete process.env.APPIMAGE;
-  delete process.env.OJNABLICK_NO_AUTOSTART;
+  delete process.env.OGONBLICK_NO_AUTOSTART;
   delete require.cache[require.resolve('../../src/autostart')];
 });
 afterEach(() => { if (!skip) { Module._load = realLoad; fs.rmSync(dir, { recursive: true, force: true }); } });
 
-const entryFile = () => path.join(config, 'autostart', 'ojnablick.desktop');
+const entryFile = () => path.join(config, 'autostart', 'ogonblick.desktop');
 const entry = () => (fs.existsSync(entryFile()) ? fs.readFileSync(entryFile(), 'utf8') : null);
 const exec = () => /^Exec=(.*)$/m.exec(entry())[1];
 function setWith(exe, enabled = true) {
@@ -34,7 +34,7 @@ function setWith(exe, enabled = true) {
 const program = (folder = dir, mode = 0o755) => {
   fs.mkdirSync(folder, { recursive: true });
   fs.chmodSync(folder, mode);
-  const file = path.join(folder, 'ojnablick-bin');
+  const file = path.join(folder, 'ogonblick-bin');
   fs.writeFileSync(file, '');
   return file;
 };
@@ -42,15 +42,24 @@ const program = (folder = dir, mode = 0o755) => {
 test('start at login writes an entry for the app, and switching it off removes it', { skip }, () => {
   const exe = program();
   setWith(exe);
-  assert.match(entry(), /^\[Desktop Entry\]\nType=Application\nName=Öjnablick\nExec=/);
+  assert.match(entry(), /^\[Desktop Entry\]\nType=Application\nName=Ögonblick\nExec=/);
   assert.equal(exec(), `"${exe}"`);
   setWith(exe, false);
   assert.equal(entry(), null);
 });
 
+test('the entry written under the former name, Öjnablick, is replaced', { skip }, () => {
+  const former = path.join(config, 'autostart', 'ojnablick.desktop');
+  fs.mkdirSync(path.dirname(former), { recursive: true });
+  fs.writeFileSync(former, '[Desktop Entry]\nName=Öjnablick\nExec=/gone/Ojnablick.AppImage\n');
+  setWith(program());
+  assert.equal(fs.existsSync(former), false);
+  assert.ok(entry());
+});
+
 test('an AppImage is started through its file, not its temporary mount', { skip }, () => {
   process.env.APPIMAGE = program(path.join(dir, 'Apps'));
-  setWith('/tmp/.mount_abc/ojnablick');
+  setWith('/tmp/.mount_abc/ogonblick');
   assert.equal(exec(), `"${process.env.APPIMAGE}"`);
 });
 
@@ -74,7 +83,7 @@ test('no entry for a program another user could replace', { skip }, () => {
   setWith(stale);
   assert.ok(entry());
   for (const exe of [
-    path.join(os.tmpdir(), 'ojnablick-bin'),                    // shared temporary folder
+    path.join(os.tmpdir(), 'ogonblick-bin'),                    // shared temporary folder
     program(path.join(dir, 'open-to-all'), 0o777),              // folder writable by everyone
     path.join(dir, 'missing'),                                  // cannot be checked
   ]) {
@@ -85,19 +94,19 @@ test('no entry for a program another user could replace', { skip }, () => {
 });
 
 test('the tests themselves never register a login item', { skip }, () => {
-  process.env.OJNABLICK_NO_AUTOSTART = '1';
+  process.env.OGONBLICK_NO_AUTOSTART = '1';
   setWith(program());
   assert.equal(entry(), null);
 });
 
 test('the shortcut pipe: every write triggers, and closing removes it', { skip }, async () => {
   const trigger = require('../../src/trigger');
-  process.env.OJNABLICK_TRIGGER = path.join(dir, 'hotkey');
-  fs.writeFileSync(process.env.OJNABLICK_TRIGGER, 'left behind by a crash');
+  process.env.OGONBLICK_TRIGGER = path.join(dir, 'hotkey');
+  fs.writeFileSync(process.env.OGONBLICK_TRIGGER, 'left behind by a crash');
   let count = 0;
   const pipe = trigger.listen(() => { count += 1; });
   try {
-    assert.equal(pipe.file, process.env.OJNABLICK_TRIGGER);
+    assert.equal(pipe.file, process.env.OGONBLICK_TRIGGER);
     const st = fs.statSync(pipe.file);
     assert.ok(st.isFIFO());
     assert.equal(st.mode & 0o777, 0o600, 'only this user can trigger');
@@ -106,6 +115,23 @@ test('the shortcut pipe: every write triggers, and closing removes it', { skip }
       await new Promise((r) => setTimeout(r, 50));
     }
     assert.equal(count, 3);
-  } finally { pipe.close(); delete process.env.OJNABLICK_TRIGGER; }
+  } finally { pipe.close(); delete process.env.OGONBLICK_TRIGGER; }
   assert.equal(fs.existsSync(path.join(dir, 'hotkey')), false);
+});
+
+test('shortcuts set up under the former name reach the pipe through a link, removed with it', { skip }, async () => {
+  const trigger = require('../../src/trigger');
+  process.env.OGONBLICK_TRIGGER = path.join(dir, 'ogonblick-hotkey');
+  const former = path.join(dir, 'ojnablick-hotkey');
+  fs.writeFileSync(former, 'left behind by the old version');
+  let count = 0;
+  const pipe = trigger.listen(() => { count += 1; });
+  try {
+    assert.equal(fs.readlinkSync(former), 'ogonblick-hotkey');
+    require('child_process').execFileSync('sh', ['-c', 'f=$1; [ -p "$f" ] && echo 1 1<> "$f"', 'sh', former]);   // the old shortcut command
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(count, 1);
+  } finally { pipe.close(); delete process.env.OGONBLICK_TRIGGER; }
+  assert.equal(fs.existsSync(former), false);
+  assert.equal(fs.lstatSync(former, { throwIfNoEntry: false }), undefined);
 });

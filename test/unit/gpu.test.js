@@ -7,7 +7,7 @@ const gpu = require('../../src/gpu');
 const SOFTWARE = [{ name: 'llvmpipe (LLVM 22.1.2, 256 bits)', type: 4 }];
 const NVIDIA = [{ name: 'NVIDIA GeForce RTX 4070', type: 2 }, ...SOFTWARE];
 let root;
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'ojnablick-gpu-')); });
+beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogonblick-gpu-')); });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 const put = (file, text = '') => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
 const kernelModule = (version, open = false) => put('proc/driver/nvidia/version',

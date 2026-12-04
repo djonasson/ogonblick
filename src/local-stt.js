@@ -31,7 +31,7 @@ function start() {
   clearTimeout(idleTimer);
   if (child) return;
   opts.onFallback(null);
-  const proc = child = utilityProcess.fork(path.join(__dirname, 'whisper-worker.js'), [], { serviceName: 'Öjnablick speech' });
+  const proc = child = utilityProcess.fork(path.join(__dirname, 'whisper-worker.js'), [], { serviceName: 'Ögonblick speech' });
   proc.on('message', (msg) => {
     if (msg.type === 'progress') return opts.onProgress(msg.pct);
     if (msg.type === 'fallback') return opts.onFallback(msg.reason, msg.message);

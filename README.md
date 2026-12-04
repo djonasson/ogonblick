@@ -1,4 +1,4 @@
-# Öjnablick
+# Ögonblick
 
 Hold a shortcut, say it, it's a task.
 
@@ -13,42 +13,42 @@ The screenshots use sample tasks on a drawn desktop; regenerate them with `npm r
 ## Install
 
 Download the latest build for your platform. The links always point at the most recent
-[release](https://github.com/djonasson/ojnablick/releases/latest).
+[release](https://github.com/djonasson/ogonblick/releases/latest).
 
 | Platform | Download | Status |
 | --- | --- | --- |
-| Windows 10/11 (64-bit) | [Ojnablick-Setup.exe](https://github.com/djonasson/ojnablick/releases/latest/download/Ojnablick-Setup.exe) | Supported |
-| Linux (64-bit, AppImage) | [Ojnablick.AppImage](https://github.com/djonasson/ojnablick/releases/latest/download/Ojnablick.AppImage) | Experimental, untested |
+| Windows 10/11 (64-bit) | [Ogonblick-Setup.exe](https://github.com/djonasson/ogonblick/releases/latest/download/Ogonblick-Setup.exe) | Supported |
+| Linux (64-bit, AppImage) | [Ogonblick.AppImage](https://github.com/djonasson/ogonblick/releases/latest/download/Ogonblick.AppImage) | Experimental, untested |
 
-Öjnablick keeps itself up to date: it looks for a newer release when it starts and every few
+Ögonblick keeps itself up to date: it looks for a newer release when it starts and every few
 hours, downloads it in the background and installs it the next time it quits. When an update is
 waiting, the tray menu has **Restart to update**.
 
 ### Windows
 
-1. Run `Ojnablick-Setup.exe`. It installs for the current user (no administrator rights) and starts Öjnablick.
+1. Run `Ogonblick-Setup.exe`. It installs for the current user (no administrator rights) and starts Ögonblick.
 2. The installer is not code-signed, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
-3. Öjnablick sits in the system tray and starts with Windows. Hold `Ctrl+Shift+Space` to dictate a task.
+3. Ögonblick sits in the system tray and starts with Windows. Hold `Ctrl+Shift+Space` to dictate a task.
 
-To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
+To remove it, use **Settings > Apps > Installed apps > Ögonblick > Uninstall**.
 
 ### Linux
 
-1. Make the file executable and start it: `chmod +x Ojnablick.AppImage && ./Ojnablick.AppImage`.
+1. Make the file executable and start it: `chmod +x Ogonblick.AppImage && ./Ogonblick.AppImage`.
 2. AppImages need FUSE (`libfuse2` on Debian/Ubuntu, `libfuse2t64` from Ubuntu 24.04 on).
    Keep the file somewhere you can write to (not a system folder): an update replaces it in place.
 3. On Wayland (the default on GNOME) an app cannot register a global shortcut, so bind it in the
    desktop's keyboard settings instead: add a custom shortcut for `Ctrl+Shift+Space` with this
    command, with the path of your AppImage:
 
-       sh -c 'f=$XDG_RUNTIME_DIR/ojnablick-hotkey; [ -p "$f" ] && echo 1 1<> "$f" || exec /path/to/Ojnablick.AppImage'
+       sh -c 'f=$XDG_RUNTIME_DIR/ogonblick-hotkey; [ -p "$f" ] && echo 1 1<> "$f" || exec /path/to/Ogonblick.AppImage'
 
    Holding the shortcut dictates as on Windows: the desktop repeats the command while the keys are
-   held, which is how Öjnablick knows when you let go.
+   held, which is how Ögonblick knows when you let go.
 
 ### Needed on the PC
 
-- **Claude Code CLI**, installed and logged in (`claude` on `PATH`). Öjnablick uses it to condense what you
+- **Claude Code CLI**, installed and logged in (`claude` on `PATH`). Ögonblick uses it to condense what you
   said into a task, set the priority and find the deadline. Without it tasks are saved exactly as typed
   or dictated, unprioritised.
 - **A microphone**, for dictation.
@@ -59,7 +59,7 @@ To remove it, use **Settings > Apps > Installed apps > Öjnablick > Uninstall**.
 
     npm install
     npm start        # lives in the system tray
-    npm run dist:win # build dist/Ojnablick-Setup.exe (dist:linux builds the AppImage)
+    npm run dist:win # build dist/Ogonblick-Setup.exe (dist:linux builds the AppImage)
     npm test         # unit tests, then the real app end to end (also runs before every push)
     npm run smoke    # manual check against the real Claude CLI, on a throwaway database
                      # add a screenshot dir and a 16 kHz wav to also test local dictation
@@ -92,13 +92,13 @@ priority you set by hand on the board is never overridden.
 Completed tasks stay on the board under **Done** until midnight, then move to the **History** page
 (the clock button in the top-right corner, or `Ctrl+H`). The delay is configurable in Settings: immediately, after a number
 of hours or days, or never. It is worked out from each task's completion time whenever the list is
-shown, so it is correct even if Öjnablick was not running at midnight. Unticking a task in History puts
+shown, so it is correct even if Ögonblick was not running at midnight. Unticking a task in History puts
 it back on the board.
 
 A task can have a deadline: a date, optionally with a time. Set it in the capture form, or leave
 the fields empty and say or type it ("before noon tomorrow", "by Friday") and it is filled in
 for you. A deadline you enter yourself always wins. The capture form also has a
-priority choice (Auto, P1 to P4): leave it on Auto to let Öjnablick decide, or pick one and it is final. Overdue deadlines turn red on the board.
+priority choice (Auto, P1 to P4): leave it on Auto to let Ögonblick decide, or pick one and it is final. Overdue deadlines turn red on the board.
 
 ## Requirements
 
@@ -108,7 +108,7 @@ priority choice (Auto, P1 to P4): leave it on Auto to let Öjnablick decide, or 
   - **Fast**: a small model on the processor. Works on any PC, 80 MB download, but mishears more.
   - **Accurate**: a large model on the graphics card (WebGPU). 800 MB download and roughly 1.5-2 GB of
     video memory; on a mid-range dedicated GPU it is as quick as Fast and far more accurate. Without a
-    usable graphics card Öjnablick falls back to Fast.
+    usable graphics card Ögonblick falls back to Fast.
 
   You can also switch the provider to Groq or OpenAI with your own key.
 
@@ -124,7 +124,7 @@ priority choice (Auto, P1 to P4): leave it on Auto to let Öjnablick decide, or 
 | `src/db.js` | SQLite via Node's built-in `node:sqlite` |
 | `ui/` | The overlay: capture, board, settings |
 
-Öjnablick is available in **English and Italian**. The language set in Settings applies to the interface,
+Ögonblick is available in **English and Italian**. The language set in Settings applies to the interface,
 the tray menu and dialogs, and is the language speech is transcribed in. On first run it follows the
 system language.
 
@@ -132,13 +132,13 @@ Dictation ignores silence and steady background noise automatically. If your mic
 quiet or loud, **Settings > Voice** has a sensitivity slider and a **Calibrate** button that sets it
 from a few seconds of you speaking.
 
-Öjnablick starts when you log in; switch that off in Settings. The primary colour (a small
+Ögonblick starts when you log in; switch that off in Settings. The primary colour (a small
 palette, or any colour you pick) and the overlay's colour and opacity are adjustable there too, with a live preview.
 
 Tasks are stored in `tasks.db`. By default that file sits in the app's user-data folder; set
 **Database folder** in Settings (click it to pick a folder and confirm the move) to keep it somewhere else, for example a synced folder. Existing
 tasks are copied to a new folder that has no database yet. The database is a single file, but do
-not run Öjnablick against the same synced file on two computers at once.
+not run Ögonblick against the same synced file on two computers at once.
 
 `settings.json` stays in the user-data folder. A cloud speech API key, if you add one, is
 encrypted with the OS keychain where available.
