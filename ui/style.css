@@ -59,6 +59,9 @@ body.recording #task-input { border-color: var(--accent); box-shadow: 0 0 0 0 co
 #due-row input { color-scheme: dark; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; color: var(--fg); }
 #due-row input:focus { border-color: var(--accent); outline: none; }
 #due-row .gap { flex: 1; }
+/* a lasting note about the speech model, quieter than an error */
+#speech-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; }
+#speech-note svg { flex: none; width: 15px; height: 15px; stroke-width: 1.7; stroke-linejoin: round; color: #c4c8d4; }
 #prio-pick { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
 #prio-pick button { border: 0; background: transparent; padding: 5px 11px; color: var(--muted); font-size: 13px; }
 #prio-pick button + button { border-left: 1px solid var(--line); }

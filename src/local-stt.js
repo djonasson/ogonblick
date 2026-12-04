@@ -30,10 +30,11 @@ function configure(o) {
 function start() {
   clearTimeout(idleTimer);
   if (child) return;
+  opts.onFallback(null);
   const proc = child = utilityProcess.fork(path.join(__dirname, 'whisper-worker.js'), [], { serviceName: 'Öjnablick speech' });
   proc.on('message', (msg) => {
     if (msg.type === 'progress') return opts.onProgress(msg.pct);
-    if (msg.type === 'fallback') return opts.onFallback(msg.message);
+    if (msg.type === 'fallback') return opts.onFallback(msg.reason, msg.message);
     const p = pending.get(msg.id);
     if (!p) return;
     pending.delete(msg.id);
@@ -59,7 +60,7 @@ function send(msg) {
 // Loads (and on first use downloads) the model so the first dictation is fast.
 const warmUp = () => send({ type: 'warm' }).catch((e) => console.warn('Speech model:', e.message));
 const transcribe = (pcm, language) => send({ type: 'transcribe', pcm, language });
-function stop() { clearTimeout(idleTimer); if (child) { child.kill(); child = null; } }
+function stop() { clearTimeout(idleTimer); if (child) { child.kill(); child = null; opts.onFallback(null); } }
 function stopWhenIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(stop, IDLE_MS); }
 
 module.exports = { MODELS, configure, warmUp, transcribe, stop, stopWhenIdle };

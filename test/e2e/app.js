@@ -419,6 +419,29 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
   eq('saving again without retyping keeps the key', (await saveSettings({})).stt.hasKey, true);
 
+  section('local speech without a graphics card');
+  // The speech process sees only Vulkan's software device, as when the driver cannot start. It must
+  // not load the accurate model onto it but say so, and suggest a restart when one is waiting.
+  const system = path.join(profile, 'system');
+  fs.mkdirSync(path.join(system, 'var', 'run'), { recursive: true });
+  fs.writeFileSync(path.join(system, 'var', 'run', 'reboot-required'), '');
+  Object.assign(process.env, { OJNABLICK_VULKAN_DEVICES: JSON.stringify([{ name: 'llvmpipe', type: 4 }]), OJNABLICK_SYSTEM_ROOT: system, OJNABLICK_MODELS_OFFLINE: '1' });
+  await saveSettings({ stt: { preset: 'local', localModel: 'accurate' } });
+  await open(0);
+  const note = `[$('speech-note').hidden, $('speech-note').textContent]`;
+  check('a waiting restart is suggested above the help text, and the fast model used meanwhile', await until(async () => isDeepStrictEqual(await js(note), [false, await js(`tr('stt.reboot')`)])), await js(note));
+  eq('it is a quiet note, not an error in the status line', await js(`[statusEl.className, !!$('speech-note').querySelector('svg')]`), ['', true]);
+  await hide();
+  fs.rmSync(path.join(system, 'var', 'run', 'reboot-required'));
+  await saveSettings({ stt: { preset: 'local', localModel: 'fast' } });   // a new speech process asks again
+  await saveSettings({ stt: { preset: 'local', localModel: 'accurate' } });
+  await open(0);
+  check('without a known cause it only says there is no working graphics card', await until(async () => isDeepStrictEqual(await js(note), [false, await js(`tr('stt.noGpu')`)])), await js(note));
+  await hide();
+  for (const name of ['OJNABLICK_VULKAN_DEVICES', 'OJNABLICK_SYSTEM_ROOT', 'OJNABLICK_MODELS_OFFLINE']) delete process.env[name];
+  await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
+  check('the note goes away when the local model is no longer used', await until(() => js(`$('speech-note').hidden`)));
+
   section('dictation');
   await js(`setMode('capture'); 0`);
   speech.text = 'uh call the dentist tomorrow, it is urgent';

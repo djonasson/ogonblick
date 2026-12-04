@@ -89,7 +89,12 @@ function configureLocalStt() {
   localStt.configure({
     quality: settings.stt.localModel, cacheDir: process.env.OJNABLICK_MODEL_CACHE || path.join(app.getPath('userData'), 'models'),
     onProgress: (pct) => win?.webContents.send('stt:progress', pct),
-    onFallback: (why) => { console.warn('Accurate speech model unavailable, using the fast one:', why); win?.webContents.send('stt:fallback'); },
+    // reason: 'error', 'no-gpu', 'reboot' (the graphics card works again after a restart), or null
+    // when a new speech process starts or the old one stops: nothing is known to stand in then.
+    onFallback: (reason, why) => {
+      if (reason) console.warn(`Accurate speech model unavailable (${reason}), using the fast one:`, why);
+      win?.webContents.send('stt:fallback', reason);
+    },
   });
 }
 

@@ -2,6 +2,7 @@
 // and transcribes 16 kHz mono PCM. Living in its own process keeps the UI responsive and lets the
 // app free the model's memory (and video memory) simply by ending the process.
 const port = process.parentPort;
+const gpu = require('./gpu');
 let asr = null, loadedKey = null, loading = null;
 
 async function load(spec, fallback, cacheDir) {
@@ -12,6 +13,7 @@ async function load(spec, fallback, cacheDir) {
   loading = (async () => {
     const { pipeline, env } = await import('@huggingface/transformers');
     env.cacheDir = cacheDir;
+    if (process.env.OJNABLICK_MODELS_OFFLINE) env.allowRemoteModels = false;   // the tests never download a model
     const files = new Map(); // file -> [loaded, total]
     let lastPct = 0;
     const open = (s) => pipeline('automatic-speech-recognition', s.model, {
@@ -26,14 +28,24 @@ async function load(spec, fallback, cacheDir) {
       },
     });
     if (asr) { await asr.dispose?.(); asr = null; }
-    try {
-      asr = await open(spec);
-    } catch (e) {
-      // No usable graphics card, driver trouble, not enough video memory: use the CPU model instead.
-      if (!fallback) throw e;
-      port.postMessage({ type: 'fallback', message: String(e.message).split('\n')[0] });
+    const useFallback = async (reason, message) => {
+      port.postMessage({ type: 'fallback', reason, message });
       files.clear(); lastPct = 0;
       asr = await open(fallback);
+    };
+    // Only a software graphics device (the driver is not working): the GPU model would load and then
+    // run on the processor, far slower than the CPU model. Not even worth trying.
+    const card = spec.device === 'webgpu' && fallback ? gpu.check() : { usable: true };
+    if (!card.usable) {
+      await useFallback(card.reboot ? 'reboot' : 'no-gpu', `no graphics card, only ${card.devices.map((d) => d.name).join(', ') || 'nothing'}`);
+    } else {
+      try {
+        asr = await open(spec);
+      } catch (e) {
+        // No usable graphics card, driver trouble, not enough video memory: use the CPU model instead.
+        if (!fallback) throw e;
+        await useFallback('error', String(e.message).split('\n')[0]);
+      }
     }
     // One silent second through the model: on the GPU the first run compiles shaders, and that
     // wait belongs here (while the overlay opens) rather than in the first dictation.

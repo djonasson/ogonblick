@@ -159,7 +159,12 @@ async function sendForTranscription({ recorded, samples }) {
 }
 
 let downloadShown = false;
-api.onSttFallback(() => setStatus(tr('stt.fallback'), 'err'));
+// reason: why the fast model stands in for the accurate one, or null when it does not (any more).
+const FALLBACK_TEXT = { error: 'stt.fallback', 'no-gpu': 'stt.noGpu', reboot: 'stt.reboot' };
+api.onSttFallback((reason) => {
+  $('speech-note').hidden = !reason;
+  $('speech-note').querySelector('span').textContent = reason ? tr(FALLBACK_TEXT[reason] || 'stt.fallback') : '';
+});
 api.onSttProgress((pct) => {
   if (pct < 100) { downloadShown = true; setStatus(tr('stt.download', { pct }), 'busy'); }
   else if (downloadShown) { downloadShown = false; setStatus(''); }
