@@ -53,9 +53,8 @@ function setDoneAt(id, iso) { db.prepare('UPDATE tasks SET done_at = ? WHERE id 
 function update(id, patch) {
   const keys = Object.keys(patch).filter((k) => EDITABLE.includes(k));
   if (!keys.length) return get(id);
-  const vals = keys.map((k) => patch[k]);
+  const vals = [...keys.map((k) => patch[k]), now()];
   let sql = `UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ?`;
-  vals.push(now());
   if (patch.status) { sql += ', done_at = ?'; vals.push(patch.status === 'done' ? now() : null); }
   db.prepare(sql + ' WHERE id = ?').run(...vals, id);
   return get(id);

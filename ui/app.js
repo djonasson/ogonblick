@@ -43,6 +43,7 @@ let recGen = 0;          // counts recordings; a result is only used if no newer
 let dictated = null;     // final transcript of the last dictation
 let refined = null;      // { raw, title, priority, reason, due } accepted from Claude
 let domHold = null;      // fallback hold tracking when the main process cannot see key releases
+const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 
 async function startRecording() {
   if (rec) return;
@@ -51,7 +52,7 @@ async function startRecording() {
   setStatus('');
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await openMic();
   } catch (e) {
     rec = null;
     return setStatus(tr('mic.unavailable', { error: e.message }), 'err');
@@ -241,8 +242,8 @@ function cancelRecording() {
 }
 api.onHidden(cancelRecording);
 
-api.onHoldRecord(() => startRecording());
-api.onHoldEnd(() => stopRecording());
+api.onHoldRecord(startRecording);
+api.onHoldEnd(stopRecording);
 
 api.onOpen(({ mode: m, held, nativeHold, holdMs }) => {
   if (!held || !rec) setMode(m);
@@ -275,9 +276,9 @@ $('capture-form').addEventListener('submit', async (e) => {
   if (!title || rec) return;
   const due = joinDue(dueDate.value, dueTime.value);   // the form wins; left blank, Claude looks for one in the text
   const priority = formPriority();   // 0 = Auto; a manual choice overrides any analysis
-  let payload = { title, due, priority };
-  if (refined && title === refined.title) payload = { title, due, priority, raw: refined.raw, refined };
-  else if (dictated && title === dictated) payload = { title, due, priority, raw: dictated, rewriteTitle: true };
+  const payload = { title, due, priority };
+  if (refined && title === refined.title) Object.assign(payload, { raw: refined.raw, refined });
+  else if (dictated && title === dictated) Object.assign(payload, { raw: dictated, rewriteTitle: true });
   const task = await api.addTask(payload);
   input.value = ''; dictated = refined = null; setFormDue(null); setFormPriority(0);
   setStatus('');
@@ -293,7 +294,7 @@ let justAdded = null;   // id of the task that was just saved from the capture f
 let boardDirty = false;
 async function renderBoard() {
   const a = document.activeElement;   // don't rebuild the list under someone typing in it
-  if (a?.closest?.('.task') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) { boardDirty = true; return; }
+  if (a?.closest('.task') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) { boardDirty = true; return; }
   boardDirty = false;
   const all = await api.listTasks();
   const q = $('search').value.trim().toLowerCase();
@@ -302,7 +303,8 @@ async function renderBoard() {
   // This is worked out from each task's completion time whenever the list is drawn, so it is
   // right even if Ögonblick was not running when the cutoff passed.
   const cutoff = historyCutoff();
-  const archived = (t) => t.status === 'done' && new Date(t.done_at || t.updated_at).getTime() < cutoff;
+  const doneAt = (t) => t.done_at || t.updated_at;
+  const archived = (t) => t.status === 'done' && new Date(doneAt(t)).getTime() < cutoff;
   const open = all.filter((t) => t.status === 'open').length;
   const history = all.filter(archived).length;
   const showHistory = boardView === 'history';
@@ -323,7 +325,6 @@ async function renderBoard() {
   if (showHistory) {
     // newest first, one group per day of completion
     const dayName = new Intl.DateTimeFormat(LANG, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    const doneAt = (t) => t.done_at || t.updated_at;
     shown.sort((a, b) => doneAt(b).localeCompare(doneAt(a)));
     const days = new Map();   // day label -> its tasks, in the sorted order
     for (const t of shown) {
@@ -549,7 +550,7 @@ $('mic-calibrate').onclick = async () => {
   button.disabled = true;
   let stream, ctx;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await openMic();
     ctx = new AudioContext();
     const analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
     ctx.createMediaStreamSource(stream).connect(analyser);
@@ -638,7 +639,7 @@ window.addEventListener('keydown', (e) => {
   if (domHold) domHold.last = Date.now();
   if (e.key === 'Escape') {
     if (!$('settings').hidden) closeSettings();
-    else if (document.activeElement?.closest?.('.task')) document.activeElement.blur();
+    else if (document.activeElement?.closest('.task')) document.activeElement.blur();
     else api.hide();
   } else if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); $('btn-mode').click(); }
   else if (e.ctrlKey && e.key === ',') { e.preventDefault(); openSettings(); }

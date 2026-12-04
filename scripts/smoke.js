@@ -76,7 +76,6 @@ app.whenReady().then(async () => {
     }
     out.visible = win.isVisible();
     out.mode = await js('document.body.dataset.mode');
-    await js(`document.getElementById('task-input').value = 'Send the signed contract to legal before noon tomorrow, they are blocked'; 0`);
     await js(`document.getElementById('task-input').value = 'So I was thinking that we really need to remember to send the signed contract over to the legal team before noon tomorrow because they are completely blocked on it and cannot proceed with the supplier onboarding until it arrives, and also copy in the account manager'; 0`);
     await sleep(200);
     out.longInput = await js(`(() => { const i = document.getElementById('task-input'); return { height: i.clientHeight, fullyVisible: i.scrollHeight <= i.clientHeight + 2 }; })()`);

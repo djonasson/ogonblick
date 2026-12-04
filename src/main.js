@@ -196,10 +196,7 @@ function hideOverlay() {
 function onHotkey() {
   if (holding) return; // key auto-repeat
   holding = true;
-  cancelWatch = hold.watchRelease(settings.hotkey, () => {
-    endHold();
-    win.webContents.send('hold:end');
-  });
+  cancelWatch = hold.watchRelease(settings.hotkey, releaseHold);
   showOverlay('capture', true);
   if (cancelWatch) {
     holdTimer = setTimeout(() => win.webContents.send('hold:record'), settings.holdMs);
@@ -219,7 +216,7 @@ function onDesktopShortcut() {
   repeatWatch = hold.watchRepeats({
     holdMs: settings.holdMs,
     onHeld: () => win.webContents.send('hold:record'),
-    onRelease: () => { endHold(); win.webContents.send('hold:end'); },
+    onRelease: releaseHold,
   });
   cancelWatch = () => { repeatWatch.cancel(); repeatWatch = null; };
   showOverlay('capture', true);
@@ -231,6 +228,8 @@ function endHold() {
   cancelWatch = null;
   holding = false;
 }
+// The keys went up: the page stops recording and transcribes.
+function releaseHold() { endHold(); win.webContents.send('hold:end'); }
 
 function registerHotkey() {
   globalShortcut.unregisterAll();
@@ -372,6 +371,7 @@ function registerIpc() {
   // Folder picker for the database location, followed by a confirmation.
   // `reset` goes back to the default folder. Applies the change immediately.
   ipcMain.handle('settings:chooseDbDir', async (_e, { reset } = {}) => {
+    const unchanged = () => ({ changed: false, ...publicSettings() });
     let dir = '';
     if (!reset) {
       const picked = await dialog.showOpenDialog(win, {
@@ -379,18 +379,18 @@ function registerIpc() {
         defaultPath: path.dirname(dbFile()),
         properties: ['openDirectory', 'createDirectory'],
       });
-      if (picked.canceled || !picked.filePaths[0]) return { changed: false, ...publicSettings() };
+      if (picked.canceled || !picked.filePaths[0]) return unchanged();
       dir = picked.filePaths[0];
     }
     const target = dir ? path.join(dir, 'tasks.db') : defaultDbFile();
-    if (target === currentDbFile()) return { changed: false, ...publicSettings() };
+    if (target === currentDbFile()) return unchanged();
     const existing = fs.existsSync(target);
     const answer = await dialog.showMessageBox(win, {
       type: 'question', buttons: [tr(existing ? 'db.useButton' : 'db.moveButton'), tr('cancel')], defaultId: 0, cancelId: 1,
       message: tr(existing ? 'db.useQuestion' : 'db.moveQuestion'),
       detail: `${path.dirname(target)}\n\n` + tr(existing ? 'db.useDetail' : 'db.moveDetail'),
     });
-    if (answer.response !== 0) return { changed: false, ...publicSettings() };
+    if (answer.response !== 0) return unchanged();
     const dbError = moveDatabase(dir);
     if (!dbError) persistSettings();
     return { changed: !dbError, dbError, ...publicSettings() };

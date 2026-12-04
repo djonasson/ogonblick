@@ -44,7 +44,7 @@ function spawnWorker() {
     '--system-prompt', SYSTEM,
   ];
   const w = { buf: '', err: '', dead: false, resolve: null, reject: null };
-  w.child = spawn(opts.bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  w.child = spawn(opts.bin, args, { cwd: opts.cwd, windowsHide: true });
   const fail = (e) => { w.dead = true; if (warm === w) warm = null; if (w.reject) w.reject(e); };
   w.child.on('error', (e) => fail(new Error(e.code === 'ENOENT' ? 'Claude Code CLI not found on PATH' : e.message)));
   w.child.on('exit', () => fail(new Error(w.err.trim().slice(0, 300) || 'Claude Code exited without an answer')));
@@ -64,14 +64,15 @@ function spawnWorker() {
   return w;
 }
 
+const kill = (w) => { try { w.child.kill(); } catch {} };
 function warmUp() { if (!warm) warm = spawnWorker(); }
-function coolDown() { if (warm) { try { warm.child.kill(); } catch {} warm = null; } }
+function coolDown() { if (warm) { kill(warm); warm = null; } }
 
 function ask(prompt) {
   const w = warm && !warm.dead ? warm : spawnWorker();
   warm = null;
   return new Promise((resolve, reject) => {
-    const done = (fn) => (v) => { clearTimeout(timer); w.resolve = w.reject = null; try { w.child.kill(); } catch {} fn(v); };
+    const done = (fn) => (v) => { clearTimeout(timer); w.resolve = w.reject = null; kill(w); fn(v); };
     const timer = setTimeout(() => done(reject)(new Error('Claude Code timed out')), 60000);
     w.resolve = done(resolve); w.reject = done(reject);
     if (w.dead) return w.reject(new Error('Claude Code is not available'));
@@ -86,9 +87,9 @@ function parseJson(text) {
 }
 
 function nowLocal() {
-  const d = new Date();
-  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  const iso = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
   return `${iso}T${time} (${d.toLocaleDateString('en-US', { weekday: 'long' })})`;
 }
 
