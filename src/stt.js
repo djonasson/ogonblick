@@ -8,17 +8,22 @@ const PRESETS = {
 
 async function transcribe({ baseUrl, model, language, apiKey }, audio) {
   if (!apiKey) throw new Error('NO_KEY');
+  if (require('./settings').checkServiceUrl(baseUrl)) throw new Error('URL_INSECURE');   // checked on save too
   const form = new FormData();
   form.append('file', new Blob([audio], { type: 'audio/webm' }), 'speech.webm');
   form.append('model', model);
   form.append('response_format', 'json');
   if (language) form.append('language', language);
-  const res = await fetch(baseUrl.replace(/\/+$/, '') + '/audio/transcriptions', {
-    method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form,
-    signal: AbortSignal.timeout(30000),
-  });
-  const body = await res.text();
-  if (!res.ok) throw new Error(`Speech service ${res.status}: ${body.slice(0, 200)}`);
+  let res, body;
+  try {
+    res = await fetch(baseUrl.replace(/\/+$/, '') + '/audio/transcriptions', {
+      method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form,
+      signal: AbortSignal.timeout(30000),
+    });
+    body = await res.text();
+  } catch (e) { throw new Error(e.name === 'TimeoutError' ? 'STT_TIMEOUT' : `STT_NETWORK:${e.cause?.code || e.message}`); }
+  // Codes, translated by the overlay: STT_HTTP:<status> <what the service said>
+  if (!res.ok) throw new Error(`STT_HTTP:${res.status} ${body.slice(0, 200)}`);
   return String(JSON.parse(body).text || '').trim();
 }
 

@@ -42,5 +42,14 @@ test('no language set: the service detects it', async () => {
 
 test('an error from the service is reported with its status', async () => {
   global.fetch = async () => reply(401, 'bad key');
-  await assert.rejects(stt.transcribe({ baseUrl: 'https://x', model: 'm', apiKey: 'k' }, Buffer.from('a')), /Speech service 401: bad key/);
+  await assert.rejects(stt.transcribe({ baseUrl: 'https://x', model: 'm', apiKey: 'k' }, Buffer.from('a')), /STT_HTTP:401 bad key/);
+});
+
+test('no connection, or no answer in time, is reported as such; plain http is refused', async () => {
+  global.fetch = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); };
+  await assert.rejects(stt.transcribe({ baseUrl: 'https://x', model: 'm', apiKey: 'k' }, Buffer.from('a')), /^Error: STT_NETWORK:ENOTFOUND$/);
+  global.fetch = async () => { throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); };
+  await assert.rejects(stt.transcribe({ baseUrl: 'https://x', model: 'm', apiKey: 'k' }, Buffer.from('a')), /^Error: STT_TIMEOUT$/);
+  global.fetch = () => assert.fail('must not send the key unencrypted');
+  await assert.rejects(stt.transcribe({ baseUrl: 'http://speech.example.com', model: 'm', apiKey: 'k' }, Buffer.from('a')), /URL_INSECURE/);
 });

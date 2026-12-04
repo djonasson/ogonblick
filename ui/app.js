@@ -30,6 +30,34 @@ prioButtons.forEach((b) => { b.onclick = () => { setFormPriority(Number(b.datase
 let settings = null;
 
 function setStatus(text, kind = '') { statusEl.textContent = text; statusEl.className = kind; }
+
+// Errors from the main process arrive as "CODE" or "CODE:detail" (Electron puts its own words in
+// front); codes with a text in i18n.js are shown in the interface language.
+function errorParts(e) {
+  const message = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
+  const m = /^([A-Z][A-Z_]+)(?::\s?([\s\S]*))?$/.exec(message);
+  return m ? { code: m[1], detail: (m[2] || '').trim() } : { code: '', detail: message };
+}
+function errorText(e) {
+  const { code, detail } = errorParts(e);
+  const text = code && tr('err.' + code, { detail });
+  return code && text !== 'err.' + code ? text.trim() : detail || code;
+}
+// A message about something that happened, wherever the user is: the status line in the capture
+// form, a line under the board's header otherwise.
+let noticeTimer = null;
+function notify(text, isError = true) {
+  if (mode() === 'capture') return setStatus(text, isError ? 'err' : '');
+  const msg = $('board-msg');
+  msg.textContent = text;
+  msg.className = isError ? 'err' : '';
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { msg.textContent = ''; }, 6000);
+}
+// Runs a call to the main process; a failure is shown instead of vanishing.
+async function attempt(call) {
+  try { return await call(); } catch (e) { notify(errorText(e)); return undefined; }
+}
 function setMode(mode) {
   document.body.dataset.mode = mode;
   if (mode === 'capture') input.focus(); else { boardView = 'active'; renderBoard(); $('search').focus(); }
@@ -38,6 +66,7 @@ const mode = () => document.body.dataset.mode;
 
 // =================== capture: hold-to-talk ===================
 const PARTIAL_EVERY_MS = 1400;
+const MAX_RECORDING_MS = 5 * 60_000;   // a held key, or a hold whose release was missed, ends here
 let rec = null;          // active recording session
 let recGen = 0;          // counts recordings; a result is only used if no newer recording has started
 let dictated = null;     // final transcript of the last dictation
@@ -59,8 +88,22 @@ async function startRecording() {
   }
   if (session.stopped) { stream.getTracks().forEach((t) => t.stop()); rec = null; return; }
   session.stream = stream;
+  try {
+    beginRecording(session, stream);
+  } catch (e) {   // no audio device after all, or the recorder refused the format
+    session.stopped = true;
+    clearInterval(session.timer);
+    document.body.classList.remove('recording');
+    releaseMic(session);
+    rec = null;
+    setStatus(tr('mic.unavailable', { error: e.message }), 'err');
+  }
+}
+
+function beginRecording(session, stream) {
   document.body.classList.add('recording');
   input.value = '';
+  session.maxTimer = setTimeout(() => { if (rec === session) stopRecording(); }, MAX_RECORDING_MS);
 
   // level meter
   const ctx = session.ctx = new AudioContext();
@@ -94,9 +137,8 @@ async function startRecording() {
       session.partial = sendForTranscription(audio).then((text) => ({ text, covered: audio.samples.length }));
       const { text } = await session.partial;
       if (!session.stopped && text) input.value = text;
-    } catch (e) {
-      session.partial = null;
-      if (e.message.includes('NO_KEY')) clearInterval(session.timer);
+    } catch {
+      session.partial = null;   // the final pass on release reports any problem
     }
     session.nextAt = performance.now() + Math.min(4000, Math.max(PARTIAL_EVERY_MS, performance.now() - started));
     session.busy = false;
@@ -153,9 +195,17 @@ async function decodeRecording(chunks) {
   return { recorded, samples: audio.getChannelData(0) };
 }
 
+// Local speech gets the samples, a cloud service the recorded file. The main process checks that the
+// page sent what the saved settings need; if the settings changed meanwhile, they are fetched again.
 async function sendForTranscription({ recorded, samples }) {
   if (!hasSpeech(samples)) return '';
-  const text = await api.transcribe(settings?.stt.preset === 'local' ? samples.buffer : recorded);
+  const send = () => api.transcribe(settings?.stt.preset === 'local' ? { kind: 'pcm', audio: samples.buffer } : { kind: 'webm', audio: recorded });
+  let text;
+  try { text = await send(); } catch (e) {
+    if (errorParts(e).code !== 'SETTINGS_CHANGED') throw e;
+    settings = await api.getSettings();
+    text = await send();
+  }
   return isPhantom(text) ? '' : text;
 }
 
@@ -176,6 +226,7 @@ async function stopRecording() {
   if (!session || session.stopped) return;
   session.stopped = true;
   clearInterval(session.timer);
+  clearTimeout(session.maxTimer);
   document.body.classList.remove('recording');
   if (!session.mr) return;                       // released before the microphone opened
   try {
@@ -187,6 +238,7 @@ async function stopRecording() {
   }
 
   setStatus(tr('stt.transcribing'), 'busy');
+  const before = input.value;                    // the last live text, or what was typed: replaced only if left alone
   let text;
   try {
     const audio = await decodeRecording(session.chunks);
@@ -195,11 +247,11 @@ async function stopRecording() {
     const saidNothingSince = last?.text && !tailHasSpeech(audio.samples.subarray(last.covered), audio.samples);
     text = saidNothingSince ? last.text : await sendForTranscription(audio);
   } catch (e) {
-    return setStatus(e.message.includes('NO_KEY')
-      ? tr('stt.nokey')
-      : e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'err');
+    if (session.gen === recGen) setStatus(errorText(e), 'err');
+    return;
   }
-  if (session.gen !== recGen) return;            // a newer recording has started: this result is stale
+  if (session.gen !== recGen) return;            // a newer recording started, or the form was saved: stale
+  if (input.value !== before) return setStatus('');   // typed over while transcribing: theirs wins
   if (!text) return setStatus(tr('stt.nothing'), 'err');
   input.value = dictated = text;
   input.focus();
@@ -216,7 +268,7 @@ async function stopRecording() {
       setStatus([prio, r.due && tr('status.due', { due: showDue(r.due) })].filter(Boolean).join(' · ') + ' — ' + tr('status.enter'));
     } else setStatus('');
   } catch (e) {
-    if (session.gen === recGen) setStatus(tr('refine.failed'), 'err');
+    if (session.gen === recGen && input.value === text) setStatus(`${tr('refine.failed')} ${errorText(e)}`, 'err');
   }
 }
 
@@ -230,15 +282,16 @@ function cancelRecording() {
   recGen++;
   clearTimeout(domHold?.timer);
   domHold = null;
+  setStatus('');            // also "Transcribing" or "Condensing": their results are dropped (recGen)
   const session = rec;
   if (!session) return;
   session.stopped = true;   // a microphone that is still opening is released by startRecording()
   clearInterval(session.timer);
+  clearTimeout(session.maxTimer);
   document.body.classList.remove('recording');
   try { if (session.mr && session.mr.state !== 'inactive') session.mr.stop(); } catch {}
   releaseMic(session);
   if (session.mr) rec = null;
-  setStatus('');
 }
 api.onHidden(cancelRecording);
 
@@ -279,7 +332,10 @@ $('capture-form').addEventListener('submit', async (e) => {
   const payload = { title, due, priority };
   if (refined && title === refined.title) Object.assign(payload, { raw: refined.raw, refined });
   else if (dictated && title === dictated) Object.assign(payload, { raw: dictated, rewriteTitle: true });
-  const task = await api.addTask(payload);
+  else if (refined) payload.raw = refined.raw;   // the condensed title was edited: what was said is still kept
+  recGen++;   // a transcription or refinement still on its way belongs to this saved task now: dropped
+  const task = await attempt(() => api.addTask(payload));
+  if (task === undefined) return;   // not saved: the text stays, and the status line says why
   input.value = ''; dictated = refined = null; setFormDue(null); setFormPriority(0);
   setStatus('');
   justAdded = task?.id ?? null;   // highlighted once on the board
@@ -296,7 +352,8 @@ async function renderBoard() {
   const a = document.activeElement;   // don't rebuild the list under someone typing in it
   if (a?.closest('.task') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) { boardDirty = true; return; }
   boardDirty = false;
-  const all = await api.listTasks();
+  const all = await attempt(() => api.listTasks());
+  if (!all) return;
   const q = $('search').value.trim().toLowerCase();
   const tasks = q ? all.filter((t) => (t.title + ' ' + t.notes).toLowerCase().includes(q)) : all;
   // Done tasks leave the board for History once they are older than the configured cutoff.
@@ -334,7 +391,11 @@ async function renderBoard() {
     }
     for (const [day, tasks] of days) addGroup(groups, day, 'var(--p0)', tasks);
   } else {
-    for (const p of [1, 2, 3, 4, 0]) addGroup(groups, prioName(p), `var(--p${p})`, shown.filter((t) => t.status === 'open' && t.priority === p));
+    for (const p of [1, 2, 3, 4]) addGroup(groups, prioName(p), `var(--p${p})`, shown.filter((t) => t.status === 'open' && t.priority === p));
+    // Unsorted: being classified right now, or classifying failed (no Claude Code, say)
+    const unsorted = shown.filter((t) => t.status === 'open' && t.priority === 0);
+    addGroup(groups, tr('prio.classifying'), 'var(--p0)', unsorted.filter((t) => t.classifying));
+    addGroup(groups, prioName(0), 'var(--p0)', unsorted.filter((t) => !t.classifying));
     addGroup(groups, tr('board.done'), 'var(--p0)', shown.filter((t) => t.status === 'done'));
   }
   groups.scrollTop = scroll;
@@ -370,7 +431,7 @@ function addGroup(parent, name, color, tasks) {
 }
 
 function taskRow(t) {
-  const save = (patch) => api.updateTask(t.id, patch);
+  const save = (patch) => attempt(() => api.updateTask(t.id, patch));
   const row = el('article', { className: 'task' + (t.status === 'done' ? ' done' : '') + (openRows.has(t.id) ? ' open' : '') });
   if (t.id === justAdded) {
     row.classList.add('fresh');
@@ -395,20 +456,28 @@ function taskRow(t) {
   const tools = el('div', { className: 'tools' });
   for (const p of [1, 2, 3, 4]) {
     const b = el('button', { textContent: 'P' + p, title: tr('task.setPriority', { name: prioName(p) }), className: t.priority === p ? 'on' : '' });
+    b.dataset.action = 'priority' + p;
     b.onclick = () => save({ priority: p, priority_manual: 1 });
     tools.append(b);
   }
   const plan = el('button', { textContent: tr('task.plan'), title: tr('task.planTitle') });
+  plan.dataset.action = 'plan';
   plan.onclick = async () => {
     plan.disabled = true; plan.textContent = '…';
     openRows.add(t.id);
-    try { await api.elaborate(t.id); } catch { plan.textContent = tr('task.failed'); }   // success redraws the list
+    try { await api.elaborate(t.id); } catch (e) {   // success redraws the list
+      plan.textContent = tr('task.failed');
+      notify(errorText(e));
+      setTimeout(() => { plan.disabled = false; plan.textContent = tr('task.plan'); }, 2500);
+    }
   };
   const details = el('button', { textContent: tr('task.notes'), title: tr('task.notesTitle') });
+  details.dataset.action = 'notes';
   details.onclick = () => { row.classList.toggle('open') ? openRows.add(t.id) : openRows.delete(t.id); };
   const del = el('button', { textContent: tr('task.delete'), title: tr('task.deleteTitle') });
+  del.dataset.action = 'delete';
   del.onclick = () => {
-    if (del.classList.contains('danger')) return api.deleteTask(t.id);
+    if (del.classList.contains('danger')) return attempt(() => api.deleteTask(t.id));
     del.classList.add('danger'); del.textContent = tr('task.sure');
     setTimeout(() => { del.classList.remove('danger'); del.textContent = tr('task.delete'); }, 2500);
   };
@@ -431,7 +500,9 @@ $('groups').addEventListener('focusout', () => setTimeout(() => { if (boardDirty
 $('search').addEventListener('input', renderBoard);
 $('export').addEventListener('change', async (e) => {
   const format = e.target.value; e.target.value = '';
-  if (format) await api.exportTasks(format);
+  if (!format) return;
+  const r = await attempt(() => api.exportTasks(format));
+  if (r?.ok) notify(format === 'clipboard' ? tr('export.copied') : tr('export.saved', { file: r.file }), false);
 });
 
 // =================== settings ===================

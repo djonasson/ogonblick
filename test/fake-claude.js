@@ -4,7 +4,8 @@
 //   FAKE_CLAUDE_LOG   file that receives one JSON line per start (arguments) and per request (prompt)
 // Words in the input steer the answer: "urgent"/"blocked" = priority 1, "someday" = 4, "tomorrow"
 // gives a deadline (with "noon": 12:00), "CLAUDE-ERROR" an error result, "CLAUDE-GARBAGE" a
-// reply that is not JSON, "CLAUDE-ODD" out-of-range values.
+// reply that is not JSON, "CLAUDE-ODD" out-of-range values, "CLAUDE-HANG" no answer at all,
+// "CLAUDE-EXIT" an exit with a message on stderr and no answer, "CLAUDE-SLOW" the answer a second late.
 const fs = require('fs');
 
 const log = (entry) => { if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify(entry) + '\n'); };
@@ -28,6 +29,13 @@ function answer(prompt) {
   };
 }
 
+function reply(prompt) {
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init' }) + '\n');
+  if (prompt.includes('CLAUDE-ERROR')) process.stdout.write(JSON.stringify({ type: 'result', is_error: true, result: 'Simulated failure' }) + '\n');
+  else if (prompt.includes('CLAUDE-GARBAGE')) process.stdout.write(JSON.stringify({ type: 'result', result: 'I cannot answer that.' }) + '\n');
+  else process.stdout.write(JSON.stringify({ type: 'result', result: 'Here you go: ' + JSON.stringify(answer(prompt)) }) + '\n');
+}
+
 let buf = '';
 process.stdin.on('data', (d) => {
   buf += d;
@@ -37,9 +45,9 @@ process.stdin.on('data', (d) => {
     let prompt;
     try { prompt = JSON.parse(line).message.content; } catch { continue; }
     log({ prompt });
-    process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init' }) + '\n');
-    if (prompt.includes('CLAUDE-ERROR')) process.stdout.write(JSON.stringify({ type: 'result', is_error: true, result: 'Simulated failure' }) + '\n');
-    else if (prompt.includes('CLAUDE-GARBAGE')) process.stdout.write(JSON.stringify({ type: 'result', result: 'I cannot answer that.' }) + '\n');
-    else process.stdout.write(JSON.stringify({ type: 'result', result: 'Here you go: ' + JSON.stringify(answer(prompt)) }) + '\n');
+    if (prompt.includes('CLAUDE-HANG')) continue;
+    if (prompt.includes('CLAUDE-SLOW')) { setTimeout(() => reply(prompt), 1000); continue; }
+    if (prompt.includes('CLAUDE-EXIT')) { process.stderr.write('Not logged in\n'); process.exit(3); }
+    reply(prompt);
   }
 });

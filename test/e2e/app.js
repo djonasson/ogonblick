@@ -39,7 +39,7 @@ globalShortcut.unregisterAll = () => {};
 process.on('uncaughtException', (e) => { console.log('UNCAUGHT', e.stack); app.exit(1); });
 
 // ---- stand-in for a cloud speech service, and for the release feed updates come from ----
-const speech = { text: '', status: 200, requests: [] };
+const speech = { text: '', status: 200, delay: 0, requests: [] };
 // The "new version" is a script that notes it was started, in place of a real AppImage.
 const update = { offered: false, requests: [], version: '999.0.0',
   file: Buffer.from('#!/bin/sh\necho "started exit=$APPIMAGE_EXIT_AFTER_INSTALL" >> "$E2E_PROFILE/installed"\n') };
@@ -60,8 +60,11 @@ const server = http.createServer((req, res) => {
     const body = Buffer.concat(chunks).toString('latin1');
     const field = (name) => (new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(body) || [])[1];
     speech.requests.push({ url: req.url, auth: req.headers.authorization, model: field('model'), language: field('language'), bytes: body.length });
-    res.writeHead(speech.status, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(speech.status === 200 ? { text: speech.text } : { error: 'simulated outage' }));
+    const { status, text } = speech;
+    setTimeout(() => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(status === 200 ? { text } : { error: 'simulated outage' }));
+    }, speech.delay);
   });
 });
 
@@ -220,7 +223,7 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   section('board');
   await js(`setMode('board'); 0`);
   await sleep(300);
-  eq('tasks are grouped by priority, unsorted last', await js('__t.groups()'), ['Urgent', 'Normal', 'Low', 'Classifying…']);
+  eq('tasks are grouped by priority, unsorted last', await js('__t.groups()'), ['Urgent', 'Normal', 'Low', 'Unsorted']);
   eq('the heading counts open and done tasks', await js(`[$('board-title').textContent, $('count').textContent]`), ['Tasks', '7 open · 0 done']);
   await js(`__t.change($('search'), 'PRINTER'); 0`);
   await sleep(200);
@@ -250,10 +253,20 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   check('the details say the priority was set by hand', await js(`__t.row('Date only, renamed').querySelector('.meta').textContent.includes(tr('meta.manual'))`));
   await js(`__t.row('Date only, renamed').querySelectorAll('.tools button')[5].click(); 0`);
   eq('"Notes" opens the details of a task', await js(`__t.row('Date only, renamed').classList.contains('open')`), true);
-  await js(`__t.row('Date only, renamed').querySelectorAll('.tools button')[4].click(); 0`);
+  await js(`__t.row('Date only, renamed').querySelector('[data-action=plan]').click(); 0`);
   const planned = await until(async () => { const t = await task('Date only, renamed'); return t.notes.includes('Third step') ? t : null; });
   eq('"Plan" adds steps below the existing notes', planned.notes, 'My own note\n- First step\n- Second step\n- Third step');
   await sleep(200);
+  const failing = await js(`window.ogonblick.addTask({ title: 'CLAUDE-ERROR plan this', priority: 3 }).then((t) => t.id)`);
+  await sleep(300);
+  await js(`__t.row('CLAUDE-ERROR plan this').querySelector('[data-action=plan]').click(); 0`);
+  check('a failed "Plan" says why under the heading', await until(() => js(`$('board-msg').className === 'err' && $('board-msg').textContent === 'Claude Code: Simulated failure'`)), await js(`$('board-msg').textContent`));
+  check('and the button can be used again', await until(() => js(`!__t.row('CLAUDE-ERROR plan this').querySelector('[data-action=plan]').disabled`), 5000));
+  await js(`window.ogonblick.deleteTask(${failing})`);
+  await js(`window.ogonblick.addTask({ title: 'CLAUDE-SLOW sort this' }).then(() => 0)`);
+  check('a task being classified is listed as such', await until(async () => (await js('__t.groups()')).includes('Classifying…')), await js('__t.groups()'));
+  check('and leaves that group, sorted, when it is done', await until(async () => { const g = await js('__t.groups()'); return !g.includes('Classifying…') && (await task('CLAUDE-SLOW sort this')).priority === 3; }, 5000));
+  await js(`window.ogonblick.deleteTask(${(await task('CLAUDE-SLOW sort this')).id})`);
 
   await js(`window.ogonblick.addTask({ title: 'Was due long ago', due: '2020-01-01', priority: 3 }).then(() => 0)`);
   await sleep(300);
@@ -277,6 +290,8 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await js(`__t.change($('export'), 'clipboard'); 0`);
   check('copy as Markdown checklist', await until(() => seen.clipboard?.startsWith('# Tasks\n\n## Urgent\n- [ ] ' + contract)), seen.clipboard);
   eq('the export menu resets after use', await js(`$('export').value`), '');
+  eq('and it says it is done', await js(`[$('board-msg').textContent, $('board-msg').className]`), [await js(`tr('export.copied')`), '']);
+  check('an unknown format is refused', await js(`window.ogonblick.exportTasks('exe').then(() => false, (e) => /EXPORT_FORMAT/.test(e.message))`));
   const exported = (name) => path.join(profile, name);
   dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: exported(o.defaultPath) });
   eq('export to a file reports where it went', await js(`window.ogonblick.exportTasks('csv')`), { ok: true, file: exported('tasks.csv') });
@@ -408,15 +423,15 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
 
   section('speech service');
   speech.text = '  hello from the service ';
-  eq('audio is transcribed by the configured service', await js(`window.ogonblick.transcribe(new Uint8Array([1, 2, 3]).buffer)`), 'hello from the service');
+  eq('audio is transcribed by the configured service', await js(`window.ogonblick.transcribe({ kind: 'webm', audio: new Uint8Array([1, 2, 3]).buffer })`), 'hello from the service');
   eq('with the key, model and language', [speech.requests.at(-1).url, speech.requests.at(-1).auth, speech.requests.at(-1).model, speech.requests.at(-1).language], ['/v1/audio/transcriptions', 'Bearer test-key-123', 'test-model', 'en']);
   speech.status = 500;
-  eq('an outage is reported', await js(`window.ogonblick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /Speech service 500/.test(e.message))`), true);
+  eq('an outage is reported', await js(`window.ogonblick.transcribe({ kind: 'webm', audio: new Uint8Array([1]).buffer }).then(() => 'ok', (e) => /STT_HTTP:500/.test(e.message))`), true);
   speech.status = 200;
   const moved = await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl + '/elsewhere', model: 'test-model', localModel: 'fast', apiKey: '' } });
   eq('a key is dropped when the service address changes', moved.stt.hasKey, false);
   const before = speech.requests.length;
-  eq('and nothing is sent without a key', [await js(`window.ogonblick.transcribe(new Uint8Array([1]).buffer).then(() => 'ok', (e) => /NO_KEY/.test(e.message))`), speech.requests.length], [true, before]);
+  eq('and nothing is sent without a key', [await js(`window.ogonblick.transcribe({ kind: 'webm', audio: new Uint8Array([1]).buffer }).then(() => 'ok', (e) => /NO_KEY/.test(e.message))`), speech.requests.length], [true, before]);
   await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
   eq('saving again without retyping keeps the key', (await saveSettings({})).stt.hasKey, true);
 
@@ -467,6 +482,32 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await sleep(300);
   await js('stopRecording(); 0');
   check('a recording too short to be speech is not sent', await until(() => js(`statusEl.textContent === tr('stt.nothing')`)));
+
+  speech.text = 'buy stamps'; speech.delay = 1500;
+  await js('startRecording().then(() => 0)');
+  await sleep(1300);
+  await js('stopRecording(); 0');
+  await until(() => js(`statusEl.textContent === tr('stt.transcribing')`));
+  await js(`input.value = 'typed while waiting'; 0`);
+  await sleep(2000);
+  eq('text typed while a recording is transcribed is not overwritten', await js('[input.value, statusEl.className]'), ['typed while waiting', '']);
+  await js('startRecording().then(() => 0)');
+  await sleep(1300);
+  await js('stopRecording(); 0');
+  await until(() => js(`statusEl.textContent === tr('stt.transcribing')`));
+  await js(`input.value = 'Saved before the words came'; $('capture-form').requestSubmit(); 0`);
+  await until(() => task('Saved before the words came'));
+  await sleep(2000);
+  eq('a transcription that arrives after the form was saved is dropped', await js('input.value'), '');
+  await js(`setMode('capture'); 0`);
+  speech.delay = 0;
+  // The page still thinks local speech is on (as if Settings changed in another window)
+  await js(`settings = { ...settings, stt: { ...settings.stt, preset: 'local' } }; 0`);
+  await js('startRecording().then(() => 0)');
+  await sleep(1300);
+  await js('stopRecording(); 0');
+  check('audio sent for settings the page had not caught up with is sent again in the right form', await until(() => js(`input.value === 'Buy stamps'`)), await js('[input.value, statusEl.textContent]'));
+  await js(`input.value = ''; 0`);
   await js('startRecording().then(() => 0)');
   await js('window.__stream = rec.stream; 0');
   await hide();
@@ -579,6 +620,13 @@ async function afterRestart({ win, js, tasks, task, settings, open, hide }) {
   eq('the saved look is applied', await js(`[getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), getComputedStyle($('backdrop')).backgroundColor]`), ['#123456', 'rgba(26, 0, 51, 0.5)']);
   const file = fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8');
   eq('a key stored unencrypted by an older version is taken out of the file, and still works', [file.includes('legacy-key'), file.includes('plain:'), s.stt.hasKey], [false, false, true]);
+
+  section('unsorted tasks are tried again');
+  const printerPrompts = () => (fs.existsSync(claudeLog) ? fs.readFileSync(claudeLog, 'utf8') : '').split('\n').filter((l) => l.includes('fix the printer') && l.includes('prompt')).length;
+  const printer = await task('CLAUDE-ERROR fix the printer');
+  const asked = printerPrompts();
+  eq('a task Claude could not sort is still unsorted after the restart', printer && [printer.priority, printer.priority_manual], [0, 0]);
+  check('it is given to Claude again shortly after the start', await until(() => printerPrompts() > asked, 20000), [asked, printerPrompts()]);
 
   if (process.platform === 'linux') {
     section('update installed on quit');

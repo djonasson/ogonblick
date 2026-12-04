@@ -57,8 +57,37 @@ test('a pre-warmed process is used for the next request, and only once', { skip 
 
 test('failures are reported, not swallowed', { skip }, async () => {
   await assert.rejects(ai.refine('CLAUDE-ERROR'), /Simulated failure/);
-  await assert.rejects(ai.refine('CLAUDE-GARBAGE'), /Unexpected answer from Claude/);
+  await assert.rejects(ai.refine('CLAUDE-GARBAGE'), /CLAUDE_BAD_ANSWER/);
   ai.configure({ bin: path.join(dir, 'no-such-claude') });
-  await assert.rejects(ai.refine('anything'), /Claude Code CLI not found on PATH/);
+  await assert.rejects(ai.refine('anything'), /CLAUDE_MISSING/);
   ai.configure({ bin: path.join(__dirname, '..', 'fake-claude.js') });
+});
+
+test('no answer in time, or an exit without one, is reported with what the CLI said', { skip }, async () => {
+  ai.configure({ timeoutMs: 500 });
+  try {
+    await assert.rejects(ai.refine('CLAUDE-HANG'), /^Error: CLAUDE_TIMEOUT$/);
+    await assert.rejects(ai.refine('CLAUDE-EXIT'), /^Error: CLAUDE_EXITED:Not logged in$/);
+  } finally { ai.configure({ timeoutMs: 60000 }); }
+});
+
+test('the CLI is found where installers put it, also when PATH lacks the folder', () => {
+  const files = new Set();
+  const exists = (f) => files.has(f);
+  const find = (platform, env) => ai.findClaude('claude', { platform, env, exists });
+  assert.equal(find('linux', { PATH: '/usr/bin', HOME: '/home/u' }), null);
+  files.add('/home/u/.local/bin/claude');
+  assert.deepEqual(find('linux', { PATH: '/usr/bin', HOME: '/home/u' }), { command: '/home/u/.local/bin/claude', args: [] });
+  files.add('/usr/bin/claude');
+  assert.equal(find('linux', { PATH: '/usr/bin', HOME: '/home/u' }).command, '/usr/bin/claude', 'PATH comes first');
+  assert.deepEqual(ai.findClaude('/opt/x/claude', { exists }), { command: '/opt/x/claude', args: [] }, 'a full path is used as given');
+
+  const env = { Path: 'C:\\Windows;C:\\Program Files\\nodejs', USERPROFILE: 'C:\\Users\\u', APPDATA: 'C:\\Users\\u\\AppData\\Roaming' };
+  files.add('C:\\Users\\u\\AppData\\Roaming\\npm\\claude.cmd');
+  assert.equal(find('win32', env), null, 'claude.cmd alone cannot be started without a shell');
+  files.add('C:\\Users\\u\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js');
+  files.add('C:\\Program Files\\nodejs\\node.exe');
+  assert.deepEqual(find('win32', env), { command: 'C:\\Program Files\\nodejs\\node.exe', args: ['C:\\Users\\u\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js'] }, 'so its script runs with node');
+  files.add('C:\\Users\\u\\.local\\bin\\claude.exe');
+  assert.deepEqual(find('win32', env), { command: 'C:\\Users\\u\\.local\\bin\\claude.exe', args: [] }, 'the native install is preferred');
 });

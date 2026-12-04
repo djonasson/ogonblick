@@ -14,6 +14,7 @@ const i18n = require('./i18n');
 const exporter = require('./export');
 const formerName = require('./former-name');
 const settingsStore = require('./settings');
+const testHooks = require('./test-hooks');
 const { tr } = i18n;
 
 let win, tray, settings, settingsFile, settingsBroken = false, autostartOk = true;
@@ -62,7 +63,8 @@ function publicSettings() {
 function configureLocalStt() {
   if (settings.stt.preset !== 'local') return localStt.stop();
   localStt.configure({
-    quality: settings.stt.localModel, cacheDir: process.env.OGONBLICK_MODEL_CACHE || path.join(app.getPath('userData'), 'models'),
+    quality: settings.stt.localModel, cacheDir: testHooks.hook('OGONBLICK_MODEL_CACHE') || path.join(app.getPath('userData'), 'models'),
+    env: testHooks.childEnv(),
     onProgress: (pct) => win?.webContents.send('stt:progress', pct),
     // reason: 'error', 'no-gpu', 'reboot' (the graphics card works again after a restart), or null
     // when a new speech process starts or the old one stops: nothing is known to stand in then.
@@ -262,8 +264,10 @@ function refineOnce(raw) {
 }
 
 // Runs after a task is stored: classify it, and condense the title if the user
-// saved the raw dictation before the refinement had come back.
+// saved the raw dictation before the refinement had come back. Returns whether it worked.
+const classifying = new Set();   // ids of the tasks being classified right now (shown as such)
 async function classifyInBackground(task, rewriteTitle) {
+  classifying.add(task.id);
   try {
     const r = await refineOnce(task.raw_text || task.title);
     const current = db.get(task.id);
@@ -273,14 +277,30 @@ async function classifyInBackground(task, rewriteTitle) {
     if (!current.due && r.due) patch.due = r.due;
     if (rewriteTitle && current.title === task.title) patch.title = r.title;
     db.update(task.id, patch);
+    return true;
+  } catch (e) {
+    console.warn('Classification failed:', e.message);
+    return false;
+  } finally {
+    classifying.delete(task.id);
     changed();
-  } catch (e) { console.warn('Classification failed:', e.message); }
+  }
 }
+
+// Tasks left unsorted because Claude Code was not available last time are tried again after a
+// start, one at a time; the first failure ends the round.
+async function classifyLeftovers() {
+  for (const t of db.list().filter((t) => t.status === 'open' && t.priority === 0 && !t.priority_manual)) {
+    if (!(await classifyInBackground(t, false))) return;
+  }
+}
+
+const EXPORT_FORMATS = ['md', 'csv', 'json'];
 
 const exportText = (format) => exporter.exportText(db.list(), format, tr);
 
 function registerIpc() {
-  ipcMain.handle('tasks:list', () => db.list());
+  ipcMain.handle('tasks:list', () => db.list().map((t) => ({ ...t, classifying: classifying.has(t.id) })));
   ipcMain.handle('tasks:add', (_e, { title, raw, refined, rewriteTitle, due, priority }) => {
     title = String(title || '').trim();
     if (!title) return null;
@@ -297,23 +317,35 @@ function registerIpc() {
   ipcMain.handle('tasks:delete', (_e, id) => { db.remove(id); changed(); });
   ipcMain.handle('tasks:export', async (_e, format) => {
     if (format === 'clipboard') { clipboard.writeText(exportText('md')); return { ok: true }; }
+    if (!EXPORT_FORMATS.includes(format)) throw new Error('EXPORT_FORMAT');
     const r = await dialog.showSaveDialog(win, { defaultPath: `tasks.${format}` });
     if (r.canceled) return { ok: false };
     fs.writeFileSync(r.filePath, exportText(format));
     return { ok: true, file: r.filePath };
   });
-  ipcMain.handle('ai:refine', (_e, raw) => refineOnce(String(raw)));
+  ipcMain.handle('ai:refine', (_e, raw) => {
+    const answer = refineOnce(String(raw));
+    if (win.isVisible()) ai.warmUp();   // the next dictation in this session starts warm too
+    return answer;
+  });
   ipcMain.handle('ai:elaborate', async (_e, id) => {
     const t = db.get(id);
+    if (!t) throw new Error('TASK_GONE');
     const steps = await ai.elaborate(t.title, t.notes);
-    const updated = db.update(id, { notes: t.notes ? `${t.notes}\n${steps}` : steps });
+    const now = db.get(id);   // notes may have been edited (or the task deleted) while Claude worked
+    if (!now) throw new Error('TASK_GONE');
+    const updated = db.update(id, { notes: now.notes ? `${now.notes}\n${steps}` : steps });
     changed();
     return updated;
   });
-  // Local mode receives 16 kHz mono PCM, cloud mode the recorded webm file.
-  ipcMain.handle('stt:transcribe', (_e, audio) => settings.stt.preset === 'local'
-    ? localStt.transcribe(new Float32Array(audio), settings.language)
-    : stt.transcribe({ ...settings.stt, language: settings.language, apiKey: sttKey() }, Buffer.from(audio)));
+  // Local mode receives 16 kHz mono PCM, cloud mode the recorded webm file. The page says which it
+  // sent: if it does not match the saved settings, the page has not caught up with them yet.
+  ipcMain.handle('stt:transcribe', (_e, { kind, audio } = {}) => {
+    const local = settings.stt.preset === 'local';
+    if (kind !== (local ? 'pcm' : 'webm')) throw new Error('SETTINGS_CHANGED');
+    return local ? localStt.transcribe(new Float32Array(audio), settings.language)
+      : stt.transcribe({ ...settings.stt, language: settings.language, apiKey: sttKey() }, Buffer.from(audio));
+  });
   ipcMain.handle('settings:get', () => publicSettings());
   ipcMain.handle('settings:save', (_e, s) => {
     const previous = settings.hotkey;
@@ -402,7 +434,7 @@ else {
       dbFallbackSince = new Date().toISOString();
     }
     // OGONBLICK_CLAUDE_BIN: the tests put a stand-in for the Claude Code CLI here.
-    ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(process.env.OGONBLICK_CLAUDE_BIN ? { bin: process.env.OGONBLICK_CLAUDE_BIN } : {}) });
+    ai.configure({ model: settings.claudeModel, cwd: app.getPath('userData'), ...(testHooks.hook('OGONBLICK_CLAUDE_BIN') ? { bin: testHooks.hook('OGONBLICK_CLAUDE_BIN') } : {}) });
     session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
     autostartOk = autostart.set(settings.autoStart); // re-applied on every start so the entry follows the app if it moves
@@ -412,6 +444,7 @@ else {
     createTray();
     shortcutPipe = trigger.listen(onDesktopShortcut);
     updater.start(labelTray);
+    setTimeout(classifyLeftovers, 10_000).unref?.();
     if (!registerHotkey()) {
       dialog.showErrorBox('Ögonblick', tr('hotkey.taken', { hotkey: settings.hotkey }));
     }

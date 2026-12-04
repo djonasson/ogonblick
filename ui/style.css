@@ -72,6 +72,8 @@ body.recording #task-input { border-color: var(--accent); box-shadow: 0 0 0 0 co
 #board { flex-direction: column; align-items: center; padding: 70px 24px 30px; }
 #board header { width: min(1100px, 100%); display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 #board h1 { font-size: 22px; margin: 0; flex: 1; font-weight: 600; }
+#board-msg { width: min(1100px, 100%); min-height: 18px; margin: -8px 0 6px; font-size: 13px; color: var(--muted); }
+#board-msg.err { color: var(--p1); }
 #board h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; }
 #search, #export { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); }
 #search { width: 220px; }
