@@ -1,6 +1,6 @@
 {
   "name": "ojnablick",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Hold a hotkey, say it, it is a task.",
   "author": "Daniel Jonasson",
   "main": "src/main.js",
