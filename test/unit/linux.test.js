@@ -108,9 +108,10 @@ test('a run from source leaves the installed app\'s entry alone', { skip }, () =
 
 test('start at login that cannot be set up is reported; % and line breaks are handled', { skip }, () => {
   electron.app.isPackaged = true;
-  assert.equal(require('../../src/autostart').set(true), true);
   const exe = program(path.join(dir, '100% sure'));
-  setWith(exe);
+  const original0 = Object.getOwnPropertyDescriptor(process, 'execPath');
+  Object.defineProperty(process, 'execPath', { value: exe, configurable: true });
+  try { assert.equal(require('../../src/autostart').set(true), true, 'a program in a folder of the user is set up'); } finally { Object.defineProperty(process, 'execPath', original0); }
   assert.equal(exec(), `"${exe.replace('%', '%%')}"`);
   const original = Object.getOwnPropertyDescriptor(process, 'execPath');
   Object.defineProperty(process, 'execPath', { value: path.join(os.tmpdir(), 'ogonblick-bin'), configurable: true });
