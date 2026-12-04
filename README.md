@@ -122,11 +122,21 @@ priority choice (Auto, P1 to P4): leave it on Auto to let Ögonblick decide, or 
 | File | Role |
 | --- | --- |
 | `src/main.js` | Window, tray, global shortcut, IPC |
-| `src/hold.js` | Detects release of the shortcut (Windows: polls key state; elsewhere: keyup in the overlay) |
-| `src/ai.js` | Pre-warmed headless Claude Code process, tools disabled |
-| `src/local-stt.js`, `src/whisper-worker.js` | Local Whisper in a separate process, unloaded 10 minutes after the overlay closes |
+| `src/preload.js` | The short list of calls the overlay page may make |
+| `src/settings.js` | Settings defaults, the settings file, and the rules for what Settings may change |
+| `src/hold.js` | When the held shortcut is released: Windows reads the keys, the desktop shortcut on Linux uses its repeats, otherwise the overlay watches for keyup |
+| `src/trigger.js` | Linux: the pipe a shortcut set in the desktop's keyboard settings writes to |
+| `src/ai.js` | Pre-warmed headless Claude Code process, tools disabled; finds the CLI |
+| `src/local-stt.js`, `src/whisper-worker.js` | Local Whisper in a separate process, unloaded 10 minutes after the overlay closes; models pinned to a commit |
+| `src/gpu.js` | Whether the graphics card works for the accurate model, and whether a restart would fix it |
 | `src/stt.js` | Optional cloud transcription |
-| `src/db.js` | SQLite via Node's built-in `node:sqlite` |
+| `src/db.js` | SQLite via Node's built-in `node:sqlite`, with a versioned layout |
+| `src/export.js` | Markdown, CSV and JSON export |
+| `src/autostart.js` | Start at login |
+| `src/updater.js` | Updates from the latest GitHub release |
+| `src/i18n.js` | Tray and dialog texts (the overlay's are in `ui/i18n.js`) |
+| `src/former-name.js` | Carries data over from when the app was called Öjnablick |
+| `src/test-hooks.js` | Stand-ins the tests use; ignored by a packaged app |
 | `ui/` | The overlay: capture, board, settings |
 
 Ögonblick is available in **English and Italian**. The language set in Settings applies to the interface,

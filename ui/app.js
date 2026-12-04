@@ -19,14 +19,48 @@ const nowIso = () => new Date().toLocaleString('sv-SE').replace(' ', 'T').slice(
 const splitDue = (due) => (due ? [due.slice(0, 10), due.slice(11, 16)] : ['', '']);
 const joinDue = (date, time) => (date || time ? (date || todayIso()) + (time ? 'T' + time : '') : null);
 const isOverdue = (due) => !!due && (due.length > 10 ? due < nowIso() : due < todayIso());
-const showDue = (due) => due.replace('T', ' ');
+// A deadline as people say it: "tomorrow 12:00", "Fri 9 Jan", "3 Mar 2033" (another year).
+function showDue(due) {
+  const [d, t] = splitDue(due);
+  const [y, m, day] = d.split('-').map(Number);
+  const date = new Date(y, m - 1, day);
+  const days = Math.round((date - new Date(new Date().setHours(0, 0, 0, 0))) / 86400e3);
+  const name = days === 0 ? tr('due.today') : days === 1 ? tr('due.tomorrow')
+    : date.toLocaleDateString(LANG, { weekday: 'short', day: 'numeric', month: 'short', ...(y !== new Date().getFullYear() && { year: 'numeric' }) });
+  return t ? `${name} ${t}` : name;
+}
 function setFormDue(due) { [dueDate.value, dueTime.value] = splitDue(due); }
+
+// Groups where one item is chosen (tabs, radio buttons) work as screen readers and keyboard users
+// expect: Tab reaches the chosen item, the arrow keys move the choice.
+const choices = (group) => [...group.querySelectorAll('[role=tab], [role=radio]')];
+function markChosen(group) {
+  const list = choices(group);
+  const on = list.find((b) => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-checked') === 'true') || list[0];
+  list.forEach((b) => { b.tabIndex = b === on ? 0 : -1; });
+}
+function roving(group, choose) {
+  group.addEventListener('keydown', (e) => {
+    const list = choices(group), i = list.indexOf(document.activeElement);
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (i < 0 || next === undefined) return;
+    e.preventDefault();
+    const target = list[(next + list.length) % list.length];
+    choose(target);
+    target.focus();
+  });
+}
 
 // Priority choice in the capture form: Auto (0) or P1-P4.
 const prioButtons = [...$('prio-pick').children];
 const formPriority = () => Number(prioButtons.find((b) => b.getAttribute('aria-checked') === 'true')?.dataset.p || 0);
-function setFormPriority(p) { prioButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.p) === p))); }
+function setFormPriority(p) {
+  prioButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.p) === p)));
+  markChosen($('prio-pick'));
+}
 prioButtons.forEach((b) => { b.onclick = () => { setFormPriority(Number(b.dataset.p)); input.focus(); }; });
+roving($('prio-pick'), (b) => setFormPriority(Number(b.dataset.p)));
+markChosen($('prio-pick'));
 let settings = null;
 
 function setStatus(text, kind = '') { statusEl.textContent = text; statusEl.className = kind; }
@@ -61,6 +95,7 @@ async function attempt(call) {
 function setMode(mode) {
   document.body.dataset.mode = mode;
   if (mode === 'capture') input.focus(); else { boardView = 'active'; renderBoard(); $('search').focus(); }
+  $('btn-history').setAttribute('aria-pressed', String(mode === 'board' && boardView === 'history'));
 }
 const mode = () => document.body.dataset.mode;
 
@@ -145,47 +180,9 @@ function beginRecording(session, stream) {
   }, 250);
 }
 
-// Speech models invent text ("Thank you.") when given silence, background noise or a fraction of
-// a second of audio, so a recording is only transcribed when it actually looks like speech.
-//
-// The check does not depend on how loud the microphone is: speech rises and falls from one
-// instant to the next, while silence and steady noise (fans, hum) stay flat. Audio is cut into
-// 20 ms frames, and the loud frames must clearly stand out from the quiet ones.
-const RATE = 16000;
-const MIN_SPEECH_SECONDS = 0.8;
-const SILENCE_FLOOR = 0.0008;   // below this the microphone delivered nothing at all
-const MIN_CONTRAST = 3;         // loud frames at least this many times the quiet ones
-
-function levels(samples) {
-  const frame = RATE / 50, rms = [];
-  for (let start = 0; start + frame <= samples.length; start += frame) {
-    let sum = 0;
-    for (let i = start; i < start + frame; i++) sum += samples[i] * samples[i];
-    rms.push(Math.sqrt(sum / frame));
-  }
-  rms.sort((x, y) => x - y);
-  const at = (q) => rms[Math.min(rms.length - 1, Math.floor(rms.length * q))] || 0;
-  return { loud: at(0.95), quiet: at(0.1) };
-}
-
-function hasSpeech(samples) {
-  if (samples.length < MIN_SPEECH_SECONDS * RATE) return false;
-  const { loud, quiet } = levels(samples);
-  // A sensitivity set or calibrated in Settings is a plain level: quieter than that is not speech.
-  if (settings?.micLevel > 0) return loud >= settings.micLevel;
-  return loud >= SILENCE_FLOOR && loud >= MIN_CONTRAST * quiet;
-}
-
-// Was anything said in `tail`, judged against the level of the whole recording?
-function tailHasSpeech(tail, whole) {
-  return tail.length >= RATE / 50 && levels(tail).loud >= 0.3 * levels(whole).loud;
-}
-
-// What speech models most often make up. A transcript that is nothing but one of these is dropped.
-const PHANTOM_PHRASES = new Set(['thank you', 'thanks', 'thank you very much', 'thanks for watching', 'thank you for watching',
-  'you', 'bye', 'bye bye', 'okay', 'the end', 'grazie', 'grazie mille', 'grazie a tutti', 'ciao', 'sottotitoli e revisione a cura di qtss',
-  'sottotitoli creati dalla comunita amara org']);
-const isPhantom = (text) => PHANTOM_PHRASES.has(text.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
+// Whether a recording holds speech, and phrases speech models make up: see speech.js.
+const { RATE, tailHasSpeech, isPhantom } = Speech;
+const hasSpeech = (samples) => Speech.hasSpeech(samples, settings?.micLevel);
 
 // The recording so far, both as recorded (for cloud services) and as 16 kHz mono samples
 // (what local Whisper wants, and what the speech check looks at).
@@ -298,13 +295,13 @@ api.onHidden(cancelRecording);
 api.onHoldRecord(startRecording);
 api.onHoldEnd(stopRecording);
 
-api.onOpen(({ mode: m, held, nativeHold, holdMs }) => {
+api.onOpen(({ mode: m, held, nativeHold, holdMs, releaseMs }) => {
   if (!held || !rec) setMode(m);
   if (m === 'capture' && !rec) setStatus('');
   if (held && !nativeHold) {
     // Fallback: this window now has focus, so it sees the keys being released.
     if (domHold) { domHold.last = Date.now(); return; }   // still the same hold
-    domHold = { last: Date.now(), timer: setTimeout(() => { domHold.recording = true; startRecording(); watchdog(); }, holdMs) };
+    domHold = { last: Date.now(), releaseMs, timer: setTimeout(() => { domHold.recording = true; startRecording(); watchdog(); }, holdMs) };
   }
 });
 // The keys still down, as seen by the main process (the auto-repeat of the shortcut).
@@ -319,7 +316,7 @@ function endDomHold() {
 function watchdog() {
   // Held keys auto-repeat; if nothing arrives for a while the keys were released before we had focus.
   if (!domHold) return;
-  if (Date.now() - domHold.last > 1200) return endDomHold();
+  if (Date.now() - domHold.last > domHold.releaseMs) return endDomHold();
   setTimeout(watchdog, 200);
 }
 window.addEventListener('keyup', endDomHold);
@@ -417,6 +414,7 @@ function toggleHistory() {
   const leaving = mode() === 'board' && boardView === 'history';
   document.body.dataset.mode = 'board';
   boardView = leaving ? 'active' : 'history';
+  $('btn-history').setAttribute('aria-pressed', String(!leaving));
   $('groups').scrollTop = 0;
   renderBoard();
   $('search').focus();
@@ -460,6 +458,7 @@ function taskRow(t) {
   for (const p of [1, 2, 3, 4]) {
     const b = el('button', { textContent: 'P' + p, title: tr('task.setPriority', { name: prioName(p) }), className: t.priority === p ? 'on' : '' });
     b.dataset.action = 'priority' + p;
+    b.setAttribute('aria-pressed', String(t.priority === p));
     b.onclick = () => save({ priority: p, priority_manual: 1 });
     tools.append(b);
   }
@@ -476,7 +475,12 @@ function taskRow(t) {
   };
   const details = el('button', { textContent: tr('task.notes'), title: tr('task.notesTitle') });
   details.dataset.action = 'notes';
-  details.onclick = () => { row.classList.toggle('open') ? openRows.add(t.id) : openRows.delete(t.id); };
+  details.setAttribute('aria-expanded', String(openRows.has(t.id)));
+  details.onclick = () => {
+    const open = row.classList.toggle('open');
+    if (open) openRows.add(t.id); else openRows.delete(t.id);
+    details.setAttribute('aria-expanded', String(open));
+  };
   const del = el('button', { textContent: tr('task.delete'), title: tr('task.deleteTitle') });
   del.dataset.action = 'delete';
   del.onclick = () => {
@@ -534,15 +538,30 @@ async function openSettings() {
   showDbPath(settings);
   $('autostart-msg').hidden = !settings.autoStartFailed;
   $('settings-msg').textContent = '';
+  if ($('settings').hidden) settingsReturn = document.activeElement;
   $('settings').hidden = false;
   document.body.classList.add('settings-open');
+  $('tabs').querySelector('[aria-selected=true]').focus();
 }
+let settingsReturn = null;   // what had the focus before Settings opened: it gets it back
+// Settings is a dialog: Tab cycles through it and does not wander into the page behind.
+$('settings').addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const items = [...$('settings').querySelectorAll('button, input, select, textarea, [tabindex]')]
+    .filter((n) => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length);
+  const first = items[0], last = items.at(-1);
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 function closeSettings() {
   $('settings').hidden = true;
   document.body.classList.remove('settings-open');
   applyOverlay(settings.overlay);   // drop an unsaved preview
   applyAccent(settings.accent);
-  if (mode() === 'capture') input.focus();
+  const back = settingsReturn;
+  settingsReturn = null;
+  if (back?.isConnected && back.getClientRects().length && !$('settings').contains(back)) back.focus();
+  else if (mode() === 'capture') input.focus();
 }
 
 // Primary colour: a palette we maintain (each readable on the dark overlay), or any custom
@@ -567,6 +586,7 @@ function applyAccent(choice) {
 function showAccentChoice(choice) {
   pickedAccent = ACCENTS[choice] || isHex(choice) ? choice : DEFAULT_ACCENT;
   for (const b of $('accents').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.accent === pickedAccent));
+  markChosen($('accents'));
   $('accent-custom').classList.toggle('on', isHex(pickedAccent));
   $('accent-custom').value = accentColor(pickedAccent);
   applyAccent(pickedAccent);   // live preview; Cancel restores the saved colour
@@ -581,6 +601,7 @@ for (const [name, color] of Object.entries(ACCENTS)) {
   $('accent-custom').before(b);
 }
 $('accent-custom').addEventListener('input', (e) => showAccentChoice(e.target.value));
+roving($('accents'), (b) => showAccentChoice(b.dataset.accent));
 
 // Backdrop colour and opacity. Changes are previewed live while the settings are open.
 function applyOverlay({ color, opacity }) {
@@ -594,10 +615,8 @@ function showOverlayPreview() {
 form.overlayColor.addEventListener('input', showOverlayPreview);
 form.overlayOpacity.addEventListener('input', showOverlayPreview);
 // Microphone sensitivity. The setting is a level (0 = automatic); the slider shows it on a
-// logarithmic scale, right = more sensitive = lower level.
-const LEVEL_MIN = 0.0005, LEVEL_MAX = 0.05;
-const sliderToLevel = (s) => LEVEL_MAX * Math.pow(LEVEL_MIN / LEVEL_MAX, (s - 1) / 99);
-const levelToSlider = (l) => Math.round(1 + 99 * Math.log(l / LEVEL_MAX) / Math.log(LEVEL_MIN / LEVEL_MAX));
+// logarithmic scale, right = more sensitive = lower level (speech.js).
+const { LEVEL_MIN, LEVEL_MAX, sliderToLevel, levelToSlider } = Speech;
 let pickedMicLevel = 0;
 function showMicLevel(level, message) {
   pickedMicLevel = level ? Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, level)) : 0;
@@ -634,8 +653,8 @@ $('mic-calibrate').onclick = async () => {
     const noise = await listenFor(analyser, 1800);
     $('mic-msg').textContent = tr('mic.speak');
     const voice = await listenFor(analyser, 4000);
-    if (voice < Math.max(noise * 2.5, LEVEL_MIN)) showMicLevel(pickedMicLevel, tr('mic.failed'));
-    else showMicLevel(Math.sqrt(Math.max(noise, LEVEL_MIN / 2) * voice), tr('mic.done'));
+    const level = Speech.calibratedLevel(noise, voice);
+    if (level) showMicLevel(level, tr('mic.done')); else showMicLevel(pickedMicLevel, tr('mic.failed'));
   } catch (e) {
     $('mic-msg').textContent = tr('mic.unavailable', { error: e.message });
   }
@@ -703,8 +722,17 @@ $('db-default').onclick = () => chooseDbDir(true);
 function showTab(name) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const s of form.querySelectorAll('section[data-tab]')) s.hidden = s.dataset.tab !== name;
+  markChosen($('tabs'));
 }
-for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+for (const b of $('tabs').children) {
+  const panel = form.querySelector(`section[data-tab="${b.dataset.tab}"]`);
+  b.id = 'tab-' + b.dataset.tab;
+  panel.id = 'panel-' + b.dataset.tab;
+  b.setAttribute('aria-controls', panel.id);
+  panel.setAttribute('aria-labelledby', b.id);
+  b.onclick = () => showTab(b.dataset.tab);
+}
+roving($('tabs'), (b) => showTab(b.dataset.tab));
 showTab('general');
 $('settings-cancel').onclick = closeSettings;
 $('btn-settings').onclick = openSettings;

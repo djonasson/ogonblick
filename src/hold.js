@@ -47,7 +47,7 @@ function watchRelease(accelerator, onRelease) {
 // the repeats themselves tell whether the keys are still down. ping() is called for every trigger
 // after the first. onHeld() fires once the keys have been held for holdMs, onRelease() when the
 // repeats stop, or when none ever came (a short press).
-const FIRST_REPEAT_MS = 1200;   // longer than any usual delay before auto-repeat starts
+const FIRST_REPEAT_MS = 1200;   // longer than any usual delay before auto-repeat starts (the overlay's watch uses it too)
 const REPEAT_MS = 150;          // two triggers this close together are auto-repeat, not two presses
 const RELEASE_MS = 300;         // no repeat for this long: the keys are up
 function watchRepeats({ holdMs, onHeld, onRelease }) {
@@ -67,4 +67,4 @@ function watchRepeats({ holdMs, onHeld, onRelease }) {
   };
 }
 
-module.exports = { watchRelease, watchRepeats, toVks, setKeyState };
+module.exports = { watchRelease, watchRepeats, toVks, setKeyState, FIRST_REPEAT_MS };

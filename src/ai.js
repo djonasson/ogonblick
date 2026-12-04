@@ -116,11 +116,10 @@ function parseJson(text) {
   return JSON.parse(text.slice(a, b + 1));
 }
 
+// Local date and time, YYYY-MM-DDTHH:MM (the Swedish locale writes dates that way), and the weekday.
 function nowLocal() {
-  const d = new Date(), two = (n) => String(n).padStart(2, '0');
-  const iso = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
-  return `${iso}T${time} (${d.toLocaleDateString('en-US', { weekday: 'long' })})`;
+  const d = new Date();
+  return `${d.toLocaleString('sv-SE').replace(' ', 'T').slice(0, 16)} (${d.toLocaleDateString('en-US', { weekday: 'long' })})`;
 }
 
 async function refine(raw) {

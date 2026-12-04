@@ -19,7 +19,6 @@ const { tr } = i18n;
 
 let win, tray, settings, settingsFile, settingsBroken = false, autostartOk = true;
 let holding = false, cancelWatch = null, holdTimer = null, repeatWatch = null, shortcutPipe = null;
-const refineCache = new Map(); // raw text -> { promise of the refined task, time asked }
 
 // ---------- settings (rules in settings.js) ----------
 function loadSettings() {
@@ -168,7 +167,7 @@ function showOverlay(mode, held) {
     ai.warmUp();
     if (settings.stt.preset === 'local') localStt.warmUp();
   }
-  win.webContents.send('overlay:open', { mode, held, nativeHold: held && !!cancelWatch, holdMs: settings.holdMs });
+  win.webContents.send('overlay:open', { mode, held, nativeHold: held && !!cancelWatch, holdMs: settings.holdMs, releaseMs: hold.FIRST_REPEAT_MS });
 }
 
 function hideOverlay() {
@@ -254,18 +253,7 @@ function labelTray() {
 // ---------- tasks ----------
 const changed = () => win.webContents.send('tasks:changed');
 
-// One Claude call serves both the capture form and the save that follows it. Answers contain
-// dates resolved against the current time, so an entry is only reused for a short while.
-const REFINE_REUSE_MS = 2 * 60_000;
-function refineOnce(raw) {
-  const hit = refineCache.get(raw);
-  if (hit && Date.now() - hit.at < REFINE_REUSE_MS) return hit.promise;
-  if (refineCache.size > 20) refineCache.clear();
-  const promise = ai.refine(raw);
-  promise.catch(() => refineCache.delete(raw));
-  refineCache.set(raw, { promise, at: Date.now() });
-  return promise;
-}
+const refineOnce = require('./refine-once').refineOnce((raw) => ai.refine(raw));
 
 // Runs after a task is stored: classify it, and condense the title if the user
 // saved the raw dictation before the refinement had come back. Returns whether it worked.

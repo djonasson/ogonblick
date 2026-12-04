@@ -129,7 +129,14 @@ app.whenReady().then(async () => {
       open: async (item = 0) => { seen.tray[item].click(); await until(() => win.isVisible()); await sleep(150); },
       hide: async () => { await js('window.ogonblick.hide()'); await until(() => !win.isVisible()); },
       speechUrl: `http://127.0.0.1:${server.address().port}/v1` };
-    await (phase === '1' ? firstRun(ctx) : phase === '2' ? afterRestart(ctx) : formerNameData(ctx));
+    ctx.saveSettings = (patch) => ctx.js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt }, ...${JSON.stringify(patch)} })).then((r) => { settings = r; setLanguage(r.language); return r; })`);
+    ctx.submitSettings = async () => { await ctx.js('form.requestSubmit(); 0'); return until(() => ctx.js(`$('settings').hidden`)); };
+    ctx.submitCapture = async (text, extra = '') => {
+      await ctx.js(`input.value = ${JSON.stringify(text)}; ${extra}; $('capture-form').requestSubmit(); 0`);
+      await until(async () => (await ctx.js('mode()')) === 'board');
+    };
+    if (phase === '1') for (const part of [firstRun, boardRun, settingsRun, storageRun]) await part(ctx);
+    else await (phase === '2' ? afterRestart(ctx) : formerNameData(ctx));
   } catch (e) { check('the test run itself', false, e.stack); }
   console.log(`end-to-end phase ${phase}: ${checks - failures.length} of ${checks} checks passed`);
   server.close();
@@ -139,13 +146,10 @@ app.whenReady().then(async () => {
 });
 
 // =====================================================================================
-async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl }) {
-  const saveSettings = (patch) => js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt }, ...${JSON.stringify(patch)} })).then((r) => { settings = r; setLanguage(r.language); return r; })`);
-  const submitSettings = async () => { await js('form.requestSubmit(); 0'); return until(() => js(`$('settings').hidden`)); };
-  const submitCapture = async (text, extra = '') => {
-    await js(`input.value = ${JSON.stringify(text)}; ${extra}; $('capture-form').requestSubmit(); 0`);
-    await until(async () => (await js('mode()')) === 'board');
-  };
+// Phase 1: a fresh profile. Each part builds on the tasks and settings the one before left behind.
+const contract = 'Send the contract to legal before noon tomorrow, they are blocked';   // made in firstRun, exported in boardRun
+async function firstRun(ctx) {
+  const { win, js, tasks, task, settings, open, hide, speechUrl, saveSettings, submitSettings, submitCapture } = ctx;
 
   section('start');
   check('the window exists and stays hidden until asked for', win && !win.isVisible());
@@ -189,7 +193,6 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await js(`__t.key({ key: 'Enter' }, input); 0`);
   check('Enter saves and lands on the task list', await until(async () => (await js('mode()')) === 'board'));
   check('the overlay stays open after saving', win.isVisible());
-  const contract = 'Send the contract to legal before noon tomorrow, they are blocked';
   check('the new task is highlighted on the board', await until(() => js(`!!__t.row(${JSON.stringify(contract)})?.classList.contains('fresh')`)));
   const classified = await until(async () => { const t = await task(contract); return t?.priority ? t : null; });
   eq('a typed task is classified in the background', [classified.priority, classified.due, classified.priority_manual, !!classified.priority_reason], [1, dayIso(1) + 'T12:00', 0, true]);
@@ -223,6 +226,35 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   const startLine = fs.readFileSync(claudeLog, 'utf8').split('\n').map((l) => JSON.parse(l || '{}')).find((e) => e.args);
   eq('Claude runs without tools, with the chosen model', [startLine.args[startLine.args.indexOf('--tools') + 1], startLine.args[startLine.args.indexOf('--model') + 1]], ['', 'haiku']);
 
+  section('keyboard and screen readers');
+  await js(`setMode('capture'); 0`);
+  eq('icon buttons, the input and the filter have names', await js(`['btn-mode', 'btn-history', 'btn-settings', 'task-input', 'search', 'export'].map((id) => !!$(id).getAttribute('aria-label'))`), [true, true, true, true, true, true]);
+  eq('the status line is announced', await js(`[statusEl.getAttribute('role'), statusEl.getAttribute('aria-live')]`), ['status', 'polite']);
+  await js(`document.querySelector('#prio-pick [aria-checked=true]').focus(); __t.key({ key: 'ArrowRight' }, document.activeElement); 0`);
+  eq('arrow keys move the priority choice, and Tab reaches only the chosen one', await js(`[formPriority(), document.activeElement.dataset.p, [...$('prio-pick').children].map((b) => b.tabIndex).join()]`), [1, '1', '-1,0,-1,-1,-1']);
+  await js(`__t.key({ key: 'ArrowLeft' }, document.activeElement); __t.key({ key: 'ArrowLeft' }, document.activeElement); 0`);
+  eq('and wrap around', await js('formPriority()'), 4);
+  await js(`setFormPriority(0); input.focus(); 0`);
+  await js(`openSettings().then(() => 0)`);
+  eq('Settings is a dialog that takes the focus', await js(`[$('settings').getAttribute('role'), $('settings').getAttribute('aria-modal'), document.activeElement.id]`), ['dialog', 'true', 'tab-general']);
+  await js(`__t.key({ key: 'ArrowRight' }, document.activeElement); 0`);
+  eq('arrow keys switch tabs', await js(`[document.activeElement.id, $('panel-look').hidden, $('tab-look').getAttribute('aria-controls')]`), ['tab-look', false, 'panel-look']);
+  await js(`showTab('general'); $('settings-cancel').focus(); 0`);
+  const trapped = await js(`(() => {
+    const items = [...$('settings').querySelectorAll('button, input, select, textarea, [tabindex]')].filter((n) => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length);
+    items.at(-1).focus();
+    __t.key({ key: 'Tab' }, items.at(-1));
+    return document.activeElement === items[0];
+  })()`);
+  eq('Tab stays inside the dialog', trapped, true);
+  await js(`closeSettings(); 0`);
+  eq('closing it gives the focus back', await js('document.activeElement.id'), 'task-input');
+
+}
+
+// Phase 1, continued: the task list, export, History and its keys.
+async function boardRun(ctx) {
+  const { win, js, tasks, task, settings, open, hide, speechUrl, saveSettings, submitSettings, submitCapture } = ctx;
   section('board');
   await js(`setMode('board'); 0`);
   await sleep(300);
@@ -352,6 +384,11 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await sleep(200);
   eq('Esc closes Settings first, not the overlay', [await js(`$('settings').hidden`), win.isVisible()], [true, true]);
 
+}
+
+// Phase 1, continued: Settings, speech, dictation and the shortcut.
+async function settingsRun(ctx) {
+  const { win, js, tasks, task, settings, open, hide, speechUrl, saveSettings, submitSettings, submitCapture } = ctx;
   section('settings');
   await js(`$('btn-settings').click(); 0`);
   await until(() => js(`!$('settings').hidden`));
@@ -457,6 +494,13 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await open(0);
   check('without a known cause it only says there is no working graphics card', await until(async () => isDeepStrictEqual(await js(note), [false, await js(`tr('stt.noGpu')`)])), await js(note));
   await hide();
+  // A working graphics card, but the accurate model does not start on it (here: it cannot be downloaded)
+  process.env.OGONBLICK_VULKAN_DEVICES = JSON.stringify([{ name: 'Test GPU', type: 2 }]);
+  await saveSettings({ stt: { preset: 'local', localModel: 'fast' } });
+  await saveSettings({ stt: { preset: 'local', localModel: 'accurate' } });
+  await open(0);
+  check('a graphics card the accurate model fails on is reported, and the fast model used', await until(async () => isDeepStrictEqual(await js(note), [false, await js(`tr('stt.fallback')`)])), await js(note));
+  await hide();
   for (const name of ['OGONBLICK_VULKAN_DEVICES', 'OGONBLICK_SYSTEM_ROOT', 'OGONBLICK_MODELS_OFFLINE']) delete process.env[name];
   await saveSettings({ stt: { preset: 'custom', baseUrl: speechUrl, model: 'test-model', localModel: 'fast', apiKey: 'test-key-123' } });
   check('the note goes away when the local model is no longer used', await until(() => js(`$('speech-note').hidden`)));
@@ -474,7 +518,11 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   await sleep(1500);
   await js('stopRecording(); 0');
   check('what was said is condensed into a task title', await until(() => js(`input.value === 'Call the dentist tomorrow, it is urgent'`)), await js('[input.value, statusEl.textContent]'));
-  eq('the suggested priority and deadline are shown', await js(`[statusEl.textContent.includes('Urgent'), dueDate.value]`), [true, dayIso(1)]);
+  eq('the suggested priority and deadline are shown', await js(`[statusEl.textContent.includes('Urgent'), statusEl.textContent.includes('due tomorrow'), dueDate.value]`), [true, true, dayIso(1)]);
+  const soon = new Date(Date.now() + 10 * 86400e3);   // a weekday and date, with the year only if it is another one
+  const soonText = soon.toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', ...(soon.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+  eq('deadlines are written as people say them', await js(`[showDue(${JSON.stringify(dayIso(0))} + 'T09:30'), showDue('2031-01-03'), showDue(${JSON.stringify(dayIso(10))})]`),
+    ['today 09:30', 'Fri, Jan 3, 2031', soonText]);
   eq('the microphone is released afterwards', await js(`[!!rec, document.body.classList.contains('recording')]`), [false, false]);
   await js(`$('capture-form').requestSubmit(); 0`);
   const dentist = await until(() => task('Call the dentist tomorrow, it is urgent'));
@@ -594,6 +642,11 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   check('calibration finishes and says how it went', await until(() => js(`!$('mic-calibrate').disabled && [tr('mic.done'), tr('mic.failed')].includes($('mic-msg').textContent)`), 12000), await js(`$('mic-msg').textContent`));
   await js(`$('settings-cancel').click(); 0`);
 
+}
+
+// Phase 1, continued: the database folder, safety checks and updates.
+async function storageRun(ctx) {
+  const { win, js, tasks, task, settings, open, hide, speechUrl, saveSettings, submitSettings, submitCapture } = ctx;
   section('database folder');
   const count = (await tasks()).length;
   const picked = path.join(profile, 'picked'), existing = path.join(profile, 'existing');

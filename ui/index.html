@@ -11,15 +11,15 @@
 <div id="backdrop"></div>
 
 <nav id="corner">
-  <button id="btn-mode" data-i18n-title="nav.mode" title="Switch between new task and task list (Ctrl+Tab)">
+  <button id="btn-mode" data-i18n-title="nav.mode" data-i18n-label="nav.mode" title="Switch between new task and task list (Ctrl+Tab)">
     <svg class="i-board" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
     <svg class="i-capture" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
   </button>
-  <button id="btn-history" data-i18n-title="nav.history" title="History of completed tasks (Ctrl+H)">
+  <button id="btn-history" aria-pressed="false" data-i18n-title="nav.history" data-i18n-label="nav.history" title="History of completed tasks (Ctrl+H)">
     <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V8.5H8"/><path d="M12 8v4.3l2.8 1.7"/></svg>
     <span id="history-count"></span>
   </button>
-  <button id="btn-settings" data-i18n-title="nav.settings" title="Settings (Ctrl+,)">
+  <button id="btn-settings" data-i18n-title="nav.settings" data-i18n-label="nav.settings" title="Settings (Ctrl+,)">
     <svg viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="17" cy="18" r="2.4"/></svg>
   </button>
 </nav>
@@ -33,7 +33,7 @@
        the two dots are its full stop, placed twice. -->
   <svg id="logo" viewBox="54 -905 7383 905" role="img" aria-label="Ögonblick"><path d="M611 -723H314C171 -723 54 -606 54 -463V-260C54 -117 171 0 314 0H611C754 0 871 -117 871 -260V-463C871 -606 754 -723 611 -723ZM828 -260C828 -140 730 -43 611 -43H314C194 -43 97 -140 97 -260V-463C97 -582 194 -680 314 -680H611C730 -680 828 -582 828 -463ZM340 -905C329 -905 320 -896 320 -885V-823C320 -812 329 -803 340 -803C351 -803 361 -812 361 -823V-885C361 -896 351 -905 340 -905ZM585 -905C574 -905 565 -896 565 -885V-823C565 -812 574 -803 585 -803C596 -803 606 -812 606 -823V-885C606 -896 596 -905 585 -905ZM1827 -383H1572C1560 -383 1550 -373 1550 -361C1550 -350 1560 -340 1572 -340H1805V-184C1773 -99 1692 -43 1602 -43H1329C1209 -43 1112 -140 1112 -260V-463C1112 -582 1209 -680 1329 -680H1602C1693 -680 1776 -622 1806 -535C1810 -524 1823 -518 1834 -522C1845 -526 1851 -539 1847 -550C1810 -653 1711 -723 1602 -723H1329C1186 -723 1069 -606 1069 -463V-260C1069 -117 1186 0 1329 0H1602C1711 0 1808 -68 1846 -170C1847 -173 1848 -176 1848 -180V-361C1848 -373 1838 -383 1827 -383ZM2603 -723H2306C2163 -723 2046 -606 2046 -463V-260C2046 -117 2163 0 2306 0H2603C2746 0 2863 -117 2863 -260V-463C2863 -606 2746 -723 2603 -723ZM2820 -260C2820 -140 2722 -43 2603 -43H2306C2186 -43 2089 -140 2089 -260V-463C2089 -582 2186 -680 2306 -680H2603C2722 -680 2820 -582 2820 -463ZM3715 -723C3703 -723 3693 -713 3693 -701V-71C3693 -53 3679 -47 3675 -46C3671 -44 3656 -41 3646 -55L3186 -694C3169 -719 3138 -729 3109 -720C3080 -710 3061 -684 3061 -654V-21C3061 -10 3071 0 3082 0C3094 0 3104 -10 3104 -21V-654C3104 -671 3118 -677 3122 -679C3126 -680 3141 -683 3152 -669L3611 -30C3628 -6 3659 5 3688 -5C3717 -14 3736 -40 3736 -71V-701C3736 -713 3726 -723 3715 -723ZM4497 -361C4558 -393 4601 -457 4601 -531C4601 -637 4515 -723 4409 -723H3955C3944 -723 3934 -713 3934 -701C3934 -689 3944 -680 3955 -680H4409C4491 -680 4558 -613 4558 -531C4558 -450 4491 -383 4409 -383H3955C3944 -383 3934 -373 3934 -361V-165C3934 -74 4008 0 4099 0H4409C4515 0 4601 -86 4601 -191C4601 -265 4558 -330 4497 -361ZM4409 -43H4099C4032 -43 3977 -98 3977 -165V-340H4409C4491 -340 4558 -273 4558 -191C4558 -110 4491 -43 4409 -43ZM5379 -43H4964C4897 -43 4842 -98 4842 -165V-701C4842 -713 4832 -723 4820 -723C4809 -723 4799 -713 4799 -701V-165C4799 -74 4873 0 4964 0H5379C5391 0 5401 -10 5401 -21C5401 -33 5391 -43 5379 -43ZM5620 -723C5609 -723 5599 -713 5599 -701V-21C5599 -10 5609 0 5620 0C5632 0 5642 -10 5642 -21V-701C5642 -713 5632 -723 5620 -723ZM6597 -201C6588 -201 6580 -196 6577 -187C6546 -101 6464 -43 6373 -43H6100C5980 -43 5883 -140 5883 -260V-463C5883 -582 5980 -680 6100 -680H6373C6464 -680 6547 -622 6577 -535C6581 -524 6594 -518 6605 -522C6616 -526 6622 -539 6618 -550C6581 -653 6482 -723 6373 -723H6100C5957 -723 5840 -606 5840 -463V-260C5840 -117 5957 0 6100 0H6373C6482 0 6580 -69 6617 -171C6618 -174 6619 -177 6619 -180C6619 -192 6609 -201 6597 -201ZM7388 -688C7395 -698 7393 -711 7384 -718C7374 -726 7361 -724 7354 -715L6860 -84V-701C6860 -713 6850 -723 6838 -723C6827 -723 6817 -713 6817 -701V-22C6817 -21 6817 -21 6817 -20C6817 -19 6818 -17 6818 -16C6818 -15 6819 -13 6819 -12C6820 -11 6821 -10 6822 -9C6822 -8 6823 -7 6824 -6C6825 -5 6825 -5 6825 -5C6826 -4 6827 -4 6828 -3C6829 -2 6830 -2 6831 -2C6833 -1 6836 0 6838 0C6842 0 6845 -1 6847 -2C6848 -2 6849 -3 6849 -3C6851 -5 6853 -6 6854 -8C6855 -8 6855 -8 6855 -8ZM7432 -36 7202 -299C7194 -308 7181 -309 7172 -301C7163 -293 7162 -280 7170 -271L7400 -7C7404 -2 7410 0 7416 0C7421 0 7426 -2 7430 -5C7439 -13 7440 -27 7432 -36Z"/></svg>
   <form id="capture-form">
-    <textarea id="task-input" rows="1" data-i18n-placeholder="input.placeholder" placeholder="What needs doing?" autocomplete="off" spellcheck="false"></textarea>
+    <textarea id="task-input" rows="1" data-i18n-placeholder="input.placeholder" data-i18n-label="input.placeholder" placeholder="What needs doing?" autocomplete="off" spellcheck="false"></textarea>
     <div id="due-row">
       <label for="due-date" data-i18n="due.label">Deadline (optional)</label>
       <input id="due-date" type="date" data-i18n-title="due.date" title="Deadline date">
@@ -49,7 +49,7 @@
       </div>
     </div>
   </form>
-  <p id="status"></p>
+  <p id="status" role="status" aria-live="polite"></p>
   <!-- Shown while the fast speech model stands in for the accurate one (see stt:fallback in app.js). -->
   <p id="speech-note" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.2 2.6 17.6A2 2 0 0 0 4.3 20.6h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4.5M12 17.2v.1"/></svg><span></span></p>
   <p id="hint"></p>
@@ -58,8 +58,8 @@
 <main id="board">
   <header>
     <h1><span id="board-title">Tasks</span> <small id="count"></small></h1>
-    <input id="search" type="search" data-i18n-placeholder="board.search" placeholder="Filter…  ( / )" autocomplete="off">
-    <select id="export" data-i18n-title="export.title" title="Export tasks">
+    <input id="search" type="search" data-i18n-placeholder="board.search" data-i18n-label="board.filterLabel" placeholder="Filter…  ( / )" autocomplete="off">
+    <select id="export" data-i18n-title="export.title" data-i18n-label="export.title" title="Export tasks">
       <option value="" data-i18n="export.choose">Export…</option>
       <option value="clipboard" data-i18n="export.clipboard">Copy as Markdown checklist</option>
       <option value="md" data-i18n="export.md">Save Markdown file</option>
@@ -71,9 +71,9 @@
   <div id="groups"></div>
 </main>
 
-<aside id="settings" hidden>
+<aside id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-heading" hidden>
   <form id="settings-form">
-    <h2 data-i18n="set.heading">Settings</h2>
+    <h2 id="settings-heading" data-i18n="set.heading">Settings</h2>
     <div id="tabs" role="tablist">
       <button type="button" role="tab" data-tab="general" data-i18n="tab.general">General</button>
       <button type="button" role="tab" data-tab="look" data-i18n="tab.look">Appearance</button>
@@ -112,7 +112,7 @@
     </section>
 
     <section data-tab="look" role="tabpanel">
-    <div class="field"><span data-i18n="set.accent">Primary colour</span> <div id="accents" role="radiogroup"><input id="accent-custom" type="color" data-i18n-title="set.accentCustom" title="Any other colour"></div></div>
+    <div class="field"><span id="accent-label" data-i18n="set.accent">Primary colour</span> <div id="accents" role="radiogroup" aria-labelledby="accent-label"><input id="accent-custom" type="color" data-i18n-title="set.accentCustom" title="Any other colour"></div></div>
     <div class="overlay-look">
       <label><span data-i18n="set.overlayColor">Overlay colour</span> <input name="overlayColor" type="color"></label>
       <label><span data-i18n="set.overlayOpacity">Overlay opacity</span> <span class="slider"><input name="overlayOpacity" type="range" min="0" max="100" step="1"><output id="opacity-out"></output></span></label>
@@ -163,6 +163,7 @@
 </aside>
 
 <script src="i18n.js"></script>
+<script src="speech.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

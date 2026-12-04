@@ -9,6 +9,8 @@ const STRINGS = {
     'rec.label': 'Recording — release to finish',
     'input.placeholder': 'What needs doing?',
     'due.label': 'Deadline (optional)',
+    'due.today': 'today',
+    'due.tomorrow': 'tomorrow',
     'due.date': 'Deadline date',
     'due.time': 'Deadline time (optional)',
     'prio.label': 'Priority',
@@ -50,6 +52,7 @@ const STRINGS = {
     'board.count': '{open} open · {done} done',
     'board.countHistory': '{n} completed',
     'board.search': 'Filter…  ( / )',
+    'board.filterLabel': 'Filter tasks',
     'board.done': 'Done',
     'empty.match': 'Nothing matches.',
     'empty.history': 'Nothing in the history yet.',
@@ -146,6 +149,8 @@ const STRINGS = {
     'rec.label': 'Registrazione in corso — rilascia per terminare',
     'input.placeholder': 'Cosa c’è da fare?',
     'due.label': 'Scadenza (facoltativa)',
+    'due.today': 'oggi',
+    'due.tomorrow': 'domani',
     'due.date': 'Data di scadenza',
     'due.time': 'Ora di scadenza (facoltativa)',
     'prio.label': 'Priorità',
@@ -187,6 +192,7 @@ const STRINGS = {
     'board.count': '{open} aperte · {done} completate',
     'board.countHistory': '{n} completate',
     'board.search': 'Filtra…  ( / )',
+    'board.filterLabel': 'Filtra le attività',
     'board.done': 'Completate',
     'empty.match': 'Nessun risultato.',
     'empty.history': 'La cronologia è ancora vuota.',
@@ -291,4 +297,5 @@ function setLanguage(lang) {
   for (const n of document.querySelectorAll('[data-i18n]')) n.textContent = tr(n.dataset.i18n);
   for (const n of document.querySelectorAll('[data-i18n-title]')) n.title = tr(n.dataset.i18nTitle);
   for (const n of document.querySelectorAll('[data-i18n-placeholder]')) n.placeholder = tr(n.dataset.i18nPlaceholder);
+  for (const n of document.querySelectorAll('[data-i18n-label]')) n.setAttribute('aria-label', tr(n.dataset.i18nLabel));
 }
