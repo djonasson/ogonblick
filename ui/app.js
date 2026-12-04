@@ -303,15 +303,18 @@ api.onOpen(({ mode: m, held, nativeHold, holdMs }) => {
   if (m === 'capture' && !rec) setStatus('');
   if (held && !nativeHold) {
     // Fallback: this window now has focus, so it sees the keys being released.
-    clearTimeout(domHold?.timer);
+    if (domHold) { domHold.last = Date.now(); return; }   // still the same hold
     domHold = { last: Date.now(), timer: setTimeout(() => { domHold.recording = true; startRecording(); watchdog(); }, holdMs) };
   }
 });
+// The keys still down, as seen by the main process (the auto-repeat of the shortcut).
+api.onHoldPing(() => { if (domHold) domHold.last = Date.now(); });
 function endDomHold() {
   if (!domHold) return;
   clearTimeout(domHold.timer);
-  if (domHold.recording) stopRecording();
+  if (domHold.recording && rec) stopRecording();
   domHold = null;
+  api.holdDone();   // the next press of the shortcut is a new one
 }
 function watchdog() {
   // Held keys auto-repeat; if nothing arrives for a while the keys were released before we had focus.

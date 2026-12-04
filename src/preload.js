@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('ogonblick', {
   onHidden: on('overlay:hidden'),
   onHoldRecord: on('hold:record'),
   onHoldEnd: on('hold:end'),
+  onHoldPing: on('hold:ping'),
+  holdDone: () => ipcRenderer.send('hold:done'),
   onTasksChanged: on('tasks:changed'),
   onSttProgress: on('stt:progress'),
   onSttFallback: on('stt:fallback'),

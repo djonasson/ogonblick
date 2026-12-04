@@ -180,17 +180,17 @@ function hideOverlay() {
 }
 
 // ---------- hold-to-talk ----------
+// Held keys auto-repeat, and every repeat arrives here again: only the first press opens the form.
 function onHotkey() {
-  if (holding) return; // key auto-repeat
+  if (holding) {
+    if (!cancelWatch) win.webContents.send('hold:ping');   // the page watches the keys: they are still down
+    return;
+  }
   holding = true;
   cancelWatch = hold.watchRelease(settings.hotkey, releaseHold);
   showOverlay('capture', true);
-  if (cancelWatch) {
-    holdTimer = setTimeout(() => win.webContents.send('hold:record'), settings.holdMs);
-  } else {
-    // No native key state on this platform: the overlay tracks keyup itself.
-    setTimeout(() => { holding = false; }, 400);
-  }
+  // Without native key state the page tracks the release itself and reports it (hold:done).
+  if (cancelWatch) holdTimer = setTimeout(() => win.webContents.send('hold:record'), settings.holdMs);
 }
 
 // Linux: the shortcut pressed through the desktop's own keyboard settings (trigger.js), or the app
@@ -218,9 +218,13 @@ function endHold() {
 // The keys went up: the page stops recording and transcribes.
 function releaseHold() { endHold(); win.webContents.send('hold:end'); }
 
+// Under Wayland an app cannot have a global shortcut: the one set in the desktop's keyboard settings
+// reaches the app through the pipe instead (README), so a refusal there is nothing to report.
 function registerHotkey() {
   globalShortcut.unregisterAll();
-  try { return globalShortcut.register(settings.hotkey, onHotkey); } catch { return false; }
+  let ok = false;
+  try { ok = globalShortcut.register(settings.hotkey, onHotkey); } catch {}
+  return ok || (process.env.XDG_SESSION_TYPE === 'wayland' && !!shortcutPipe);
 }
 
 // ---------- tray ----------
@@ -323,6 +327,7 @@ function registerIpc() {
     fs.writeFileSync(r.filePath, exportText(format));
     return { ok: true, file: r.filePath };
   });
+  ipcMain.on('hold:done', () => { if (!cancelWatch) holding = false; });
   ipcMain.handle('ai:refine', (_e, raw) => {
     const answer = refineOnce(String(raw));
     if (win.isVisible()) ai.warmUp();   // the next dictation in this session starts warm too

@@ -36,6 +36,9 @@ globalShortcut.register = (accelerator, press) => {
   return true;
 };
 globalShortcut.unregisterAll = () => {};
+// Phase 'former' runs as under Wayland, where an app cannot hold a global shortcut
+if (process.env.E2E_PHASE === 'former' && process.platform === 'linux') { seen.hotkeyTaken = 'Ctrl+Shift+Space'; process.env.XDG_SESSION_TYPE = 'wayland'; }
+else process.env.XDG_SESSION_TYPE = 'x11';
 process.on('uncaughtException', (e) => { console.log('UNCAUGHT', e.stack); app.exit(1); });
 
 // ---- stand-in for a cloud speech service, and for the release feed updates come from ----
@@ -95,6 +98,7 @@ const dayIso = (offset) => {
 // the profile). The server has to be up before the app starts: it looks for an update at once.
 const appImage = path.join(profile, 'Ogonblick.AppImage');
 let db;
+const hold = require('../../src/hold');
 server.listen(0, '127.0.0.1', () => {
 if (process.platform === 'linux') {
   if (!fs.existsSync(appImage)) fs.writeFileSync(appImage, 'the installed version');
@@ -517,10 +521,14 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
   section('the shortcut');
   speech.text = 'renew the passport';
   if (process.platform !== 'win32') {
+    seen.sent.length = 0;
     hotkey.press();
     check('pressing the shortcut opens the capture form', (await until(() => win.isVisible())) && (await js('mode()')) === 'capture');
     check('holding it starts recording after the hold time', await until(() => js(`document.body.classList.contains('recording')`), 3000));
-    for (let i = 0; i < 15; i++) { await js(`__t.key({ key: ' ', ctrlKey: true, shiftKey: true, repeat: true }); 0`); await sleep(100); }   // held keys auto-repeat
+    const session = await js('window.__session = rec; 0');
+    // Held keys auto-repeat: the page sees keydown, and the shortcut fires again and again
+    for (let i = 0; i < 15; i++) { await js(`__t.key({ key: ' ', ctrlKey: true, shiftKey: true, repeat: true }); 0`); if (i % 3 === 0) hotkey.press(); await sleep(100); }
+    eq('repeats of the held shortcut neither open the form again nor start another recording', [await js('rec === window.__session'), seen.sent.filter((c) => c === 'overlay:open').length], [true, 1]);
     await js(`window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); 0`);
     check('releasing it ends the recording and transcribes', await until(() => js(`input.value === 'Renew the passport'`)), await js('[input.value, statusEl.textContent]'));
     await js(`input.value = ''; 0`);
@@ -532,6 +540,30 @@ async function firstRun({ win, js, tasks, task, settings, open, hide, speechUrl 
     await sleep(900);
     eq('a short press only opens the form', [await js(`document.body.classList.contains('recording')`), await js('!!rec')], [false, false]);
     await hide();
+
+    // Where the app can read the keyboard itself (Windows), it watches the keys instead of the page.
+    const down = new Set();
+    hold.setKeyState((vk) => down.has(vk));
+    try {
+      hold.toVks('Ctrl+Alt+J').forEach((vk) => down.add(vk));
+      seen.sent.length = 0;
+      hotkey.press();
+      await until(() => win.isVisible());
+      check('held keys start recording after the hold time', await until(() => js(`document.body.classList.contains('recording')`), 3000));
+      await js('window.__session = rec; 0');
+      for (let i = 0; i < 5; i++) { hotkey.press(); await sleep(100); }
+      eq('repeats are ignored while the keys are down', [seen.sent.filter((c) => c === 'overlay:open').length, await js('rec === window.__session')], [1, true]);
+      await sleep(1000);
+      down.clear();
+      check('letting go ends the recording and transcribes', await until(() => js(`input.value === 'Renew the passport'`)), await js('[input.value, statusEl.textContent]'));
+      eq('the page was told by the main process, not by its own key events', seen.sent.includes('hold:end'), true);
+      await js(`input.value = ''; 0`);
+      await hide();
+      hotkey.press();
+      await sleep(900);
+      eq('released before the hold time: the form opens, nothing is recorded', [win.isVisible(), await js('!!rec')], [true, false]);
+      await hide();
+    } finally { hold.setKeyState(null); }
   }
   if (process.platform === 'linux') {
     // Bound in the desktop settings: every repeat of the held keys writes to the pipe.
@@ -674,6 +706,7 @@ async function formerNameData({ settings, js, tasks }) {
   section('database folder gone for good');
   const gone = await settings();
   check('the app works on the default database', gone.dbFallback && seen.errors.length === 1, [gone.dbFallback, seen.errors]);
+  if (process.platform === 'linux') check('under Wayland a shortcut the app cannot hold is not reported: the desktop\'s own is used', !seen.errors.some((e) => e.includes('Ctrl+Shift+Space')), seen.errors);
   const saved = await js(`window.ogonblick.getSettings().then((s) => window.ogonblick.saveSettings({ ...s, stt: { ...s.stt } }))`);
   eq('saving Settings meanwhile is no error', [saved.hotkeyOk, saved.dbError, saved.dbFallback], [true, undefined, true]);
   await js(`window.ogonblick.addTask({ title: 'Made while it was gone' }).then(() => 0)`);

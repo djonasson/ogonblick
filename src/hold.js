@@ -16,22 +16,26 @@ function toVks(accelerator) {
   }).filter(Boolean);
 }
 
-let getAsyncKeyState = null;
+// keyDown(vk): whether that key is down right now; null where that cannot be known.
+let keyDown = null;
 if (process.platform === 'win32') {
   try {
     const koffi = require('koffi');
-    getAsyncKeyState = koffi.load('user32.dll').func('short __stdcall GetAsyncKeyState(int vKey)');
+    const getAsyncKeyState = koffi.load('user32.dll').func('short __stdcall GetAsyncKeyState(int vKey)');
+    keyDown = (vk) => (getAsyncKeyState(vk) & 0x8000) !== 0;
   } catch (e) { console.warn('Native key polling unavailable:', e.message); }
 }
+// The tests put a pretend keyboard here, to drive this path on any platform (null: none).
+function setKeyState(fn) { keyDown = fn; }
 
 // Calls onRelease() once any key of the accelerator goes up. Returns a cancel
 // function, or null when native detection is not available on this platform.
 function watchRelease(accelerator, onRelease) {
-  if (!getAsyncKeyState) return null;
+  if (!keyDown) return null;
   const vks = toVks(accelerator);
   if (!vks.length) return null;
   const timer = setInterval(() => {
-    if (vks.every((vk) => getAsyncKeyState(vk) & 0x8000)) return;
+    if (vks.every((vk) => keyDown(vk))) return;
     clearInterval(timer);
     onRelease();
   }, 15);
@@ -63,4 +67,4 @@ function watchRepeats({ holdMs, onHeld, onRelease }) {
   };
 }
 
-module.exports = { watchRelease, watchRepeats };
+module.exports = { watchRelease, watchRepeats, toVks, setKeyState };

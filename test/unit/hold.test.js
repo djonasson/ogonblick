@@ -50,3 +50,29 @@ test('cancel stops everything', () => {
 test('native key polling exists on Windows only', { skip: process.platform === 'win32' }, () => {
   assert.equal(hold.watchRelease('Ctrl+Shift+Space', () => {}), null);
 });
+
+test('a shortcut is turned into the keys to watch', () => {
+  assert.deepEqual(hold.toVks('Ctrl+Shift+Space'), [0x11, 0x10, 0x20]);
+  assert.deepEqual(hold.toVks('CommandOrControl+Alt+J'), [0x11, 0x12, 0x4a]);
+  assert.deepEqual(hold.toVks('Super+F12'), [0x5b, 0x7b]);
+  assert.deepEqual(hold.toVks('Ctrl+Plus'), [0x11], 'a key it does not know is left out');
+});
+
+test('the release of any key of the shortcut ends the hold', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const down = new Set([0x11, 0x10, 0x20]);
+  hold.setKeyState((vk) => down.has(vk));
+  try {
+    let released = 0;
+    const cancel = hold.watchRelease('Ctrl+Shift+Space', () => released++);
+    assert.equal(typeof cancel, 'function');
+    t.mock.timers.tick(100);
+    assert.equal(released, 0);
+    down.delete(0x10);
+    t.mock.timers.tick(30);
+    t.mock.timers.tick(100);
+    assert.equal(released, 1, 'once');
+    hold.setKeyState(null);
+    assert.equal(hold.watchRelease('Ctrl+Shift+Space', () => {}), null, 'without a keyboard to read, the page watches instead');
+  } finally { hold.setKeyState(null); }
+});
